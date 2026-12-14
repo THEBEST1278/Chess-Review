@@ -7,7 +7,9 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './styles/app.css';
 import './styles/board.css';
 import { App } from './ui/App';
+import { initBoardPrefs } from './ui/boardPrefs';
 import { applyThemeVars } from './ui/theme';
 
 applyThemeVars();
+initBoardPrefs();
 render(<App />, document.getElementById('app')!);

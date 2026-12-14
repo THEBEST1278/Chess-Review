@@ -6,6 +6,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
 import { Badge } from './Badge';
+import { ANIMATION_MS, useBoardPrefs } from './boardPrefs';
 import { CLASS_COLORS, withAlpha } from './theme';
 
 export interface Arrow {
@@ -79,6 +80,8 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
   shownRef.current = { fen, orientation };
   const [promotion, setPromotion] = useState<PendingPromotion | null>(null);
   const turn = fen.split(' ')[1] === 'b' ? 'black' : 'white';
+  const prefs = useBoardPrefs();
+  const shownArrows = prefs.arrows ? arrows : [];
 
   // The picker belongs to the position it was opened in. If the game moves on
   // underneath it (take back, stepping through moves, flipping the board), it
@@ -93,7 +96,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
     api.current = Chessground(el.current, {
       fen,
       orientation,
-      coordinates: true,
+      coordinates: prefs.coordinates,
       disableContextMenu: true,
       animation: { enabled: true, duration: 180 },
       highlight: { lastMove: true, check: true },
@@ -115,7 +118,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
     });
     return () => api.current?.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [prefs.coordinates]); // chessground only reads coordinates at creation, so rebuild on change
 
   const destsKey = movable ? `${movable.color}|${[...movable.dests].map(([k, v]) => k + v.join('')).join()}` : '';
 
@@ -126,7 +129,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
     const cg = api.current;
     if (!cg) return;
     if (pending) {
-      cg.setAutoShapes(arrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
+      cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
       return;
     }
     cg.set({
@@ -135,10 +138,12 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
       turnColor: turn,
       check: inCheck,
       lastMove: lastMove as Key[] | undefined,
-      movable: { color: movable?.color, dests: (movable?.dests ?? new Map()) as Map<Key, Key[]> },
+      movable: { color: movable?.color, dests: (movable?.dests ?? new Map()) as Map<Key, Key[]>, showDests: prefs.legalMoves },
+      animation: { enabled: prefs.animation !== 'off', duration: ANIMATION_MS[prefs.animation] },
+      highlight: { lastMove: prefs.highlightLastMove, check: true },
     });
-    cg.setAutoShapes(arrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
-  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], arrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending]);
+    cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
+  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs]);
 
   const choosePromotion = (piece: string | null) => {
     const p = pending;
@@ -166,7 +171,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
   return (
     <div class={`board ${movable?.color ? 'board-movable' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
       <div ref={el} class="board-cg" />
-      {pos && classification && (
+      {pos && classification && prefs.badges && (
         <div
           key={plyKey}
           class="board-badge"

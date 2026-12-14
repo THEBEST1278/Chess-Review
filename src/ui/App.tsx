@@ -15,6 +15,7 @@ import { replay } from '../lib/explore';
 import { gameFingerprint, parseGame } from '../lib/pgn';
 import { detectResult } from '../lib/play';
 import { load, save } from '../lib/storage';
+import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { Home, type Filters, type HomeTab, type ListState } from './Home';
 import { Play, SAVED_GAME_KEY, type SavedGame } from './Play';
 import { Review, type GameSource } from './Review';
@@ -75,6 +76,12 @@ export function App() {
     return p in ANALYSIS_PRESETS ? (p as AnalysisPreset) : 'standard';
   });
   const [flavors, setFlavors] = useState<EngineFlavor[]>([LITE_ENGINE]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setSettingsOpen(true);
+    window.addEventListener(OPEN_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+  }, []);
   const [flavorId, setFlavorId] = useState<string>(() => load('engine', LITE_ENGINE.id));
   const lastUser = useRef(load<string>('lastUsername', ''));
   const abort = useRef<AbortController | null>(null);
@@ -189,7 +196,10 @@ export function App() {
           <span class="brand-name">Ply</span>
           <span class="brand-tag">game review</span>
         </button>
-        <span class="topbar-note">Runs locally · Stockfish 19</span>
+        <div class="topbar-right">
+          <span class="topbar-note">Runs locally · Stockfish 19</span>
+          <SettingsButton class="btn-ghost" />
+        </div>
       </header>
 
       <main>
@@ -247,6 +257,8 @@ export function App() {
           />
         )}
       </main>
+
+      {settingsOpen && <BoardSettings onClose={() => setSettingsOpen(false)} />}
 
       <footer class="footer muted">
         Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> (GPL-3.0) · Openings:{' '}

@@ -13,6 +13,7 @@ import { Board } from './Board';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
 import { isTyping } from './theme';
+import { openBoardSettings } from './BoardSettings';
 
 /** A game against the bot, as saved in localStorage after every move. */
 export interface SavedGame {
@@ -250,6 +251,9 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             ))}
           <button class="btn" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title="Flip board (F)">
             Flip
+          </button>
+          <button class="btn" onClick={openBoardSettings}>
+            Board
           </button>
           {!result && (
             <button class="btn btn-ghost" onClick={onNewGame}>

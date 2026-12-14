@@ -1,8 +1,9 @@
 /* Board theme for chessground: slate squares, class-tinted last move. */
 
 .board {
-  --light: #dfe4e9;
-  --dark: #8195a8;
+  /* Set from the board settings (boardPrefs.ts); the fallbacks are the Slate theme. */
+  --light: var(--board-light, #dfe4e9);
+  --dark: var(--board-dark, #8195a8);
   --lastmove: rgba(255, 214, 102, 0.35);
   position: relative;
   container-type: inline-size;

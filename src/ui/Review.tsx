@@ -17,6 +17,8 @@ import { MoveList } from './MoveList';
 import { useAnalysis, type AnalysisStatus } from './useAnalysis';
 import { isTyping } from './theme';
 import { useExplore } from './useExplore';
+import { SettingsButton } from './BoardSettings';
+import { useBoardPrefs } from './boardPrefs';
 
 export interface GameSource {
   /** Cache identity: the game URL, or a fingerprint for pasted PGNs. */
@@ -132,6 +134,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
   const game = parsed.game;
 
   const [ply, setPly] = useState(0);
+  const boardPrefs = useBoardPrefs();
   const [orientation, setOrientation] = useState<'white' | 'black'>(source.userColor === 'b' ? 'black' : 'white');
   const [book, setBook] = useState<BookInfo>(EMPTY_BOOK);
   const sacrificeMemo = useRef(new Map<number, number>());
@@ -336,7 +339,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
 
       <section class="board-col">
         <div class="board-row">
-          <EvalBar view={shownView} orientation={orientation} />
+          {boardPrefs.evalBar && <EvalBar view={shownView} orientation={orientation} />}
           <Board
             fen={fen}
             orientation={orientation}
@@ -386,6 +389,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
               <path d="M7 4v13m0 0l-3-3m3 3l3-3M17 20V7m0 0l-3 3m3-3l3 3" />
             </svg>
           </button>
+          <SettingsButton />
         </nav>
       </section>
 

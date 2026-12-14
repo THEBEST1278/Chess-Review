@@ -137,6 +137,20 @@ because the build sandbox couldn't reach it.
 `←` / `→` step through moves (or through a side line) · `Home` / `End` jump to the start or
 end · `Esc` leaves a side line · `F` flips the board.
 
+## Board settings
+
+The gear button (top bar, next to the board controls, or **Board** during a game) opens the
+board settings: 10 color themes plus custom colors, 9 piece sets, and view options
+(coordinates, legal-move dots, last-move highlight, best-move arrows, move badges, eval
+bar, animation speed). Choices are saved in the browser. Themes and piece sets live in
+`src/ui/boardPrefs.ts`.
+
+Piece sets in `public/pieces/` come from [lichess-org/lila](https://github.com/lichess-org/lila)
+(only freely licensed ones): Classic/cburnett by Colin M.L. Burnett (GPLv2+), Merida by
+Armando Hernandez Marroquin (GPLv2+), Chessnut by Alexis Luengas (Apache 2.0), MPChess by
+Maxime Chupin (GPLv3+), Fantasy/Spatial/Celtic by Maurizio Monge (MIT), Pixel by RhosGFX
+(CC0 1.0), Shapes by flugsio (CC BY-SA 4.0).
+
 ## Licenses
 
 App code: GPL-3.0-or-later (it bundles Stockfish and chessground, both GPL-3.0).
