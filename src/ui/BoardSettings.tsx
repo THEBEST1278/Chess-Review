@@ -149,6 +149,7 @@ export function BoardSettings({ onClose }: { onClose: () => void }) {
                 <Toggle k="arrows" label="Best-move arrows" hint="In reviews" />
                 <Toggle k="badges" label="Move badges on the board" hint="Brilliant, Blunder…" />
                 <Toggle k="evalBar" label="Evaluation bar" hint="In reviews" />
+                <Toggle k="premoves" label="Premoves" hint="Queue a move while Stockfish thinks" />
               </div>
               <div class="settings-row">
                 <span>Piece animation</span>

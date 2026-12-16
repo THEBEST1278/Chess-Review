@@ -23,6 +23,10 @@ export interface Movable {
   /** Tells whether from -> to is a promotion (so the board asks which piece). */
   isPromotion: (from: string, to: string) => boolean;
   onMove: (uci: string) => void;
+  /** Allow queuing a move for `color` while the other side is to move (played the moment it's legal). */
+  premove?: boolean;
+  /** Change this number to drop any queued premove (take-backs, new games). */
+  premoveReset?: number;
 }
 
 interface Props {
@@ -82,6 +86,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
   const turn = fen.split(' ')[1] === 'b' ? 'black' : 'white';
   const prefs = useBoardPrefs();
   const shownArrows = prefs.arrows ? arrows : [];
+  const premoveOn = !!movable?.premove && !!movable.color && prefs.premoves;
 
   // The picker belongs to the position it was opened in. If the game moves on
   // underneath it (take back, stepping through moves, flipping the board), it
@@ -104,21 +109,27 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
         free: false,
         showDests: true,
         events: {
-          after: (orig, dest) => {
+          after: (orig, dest, meta) => {
             const m = movableRef.current;
             if (!m) return;
+            // Premoved promotions auto-queen, as on chess.com: there is no time to ask.
+            if (meta?.premove && m.isPromotion(orig, dest)) return m.onMove(orig + dest + 'q');
             if (m.isPromotion(orig, dest)) setPromotion({ from: orig, to: dest, color: m.color ?? 'white', ...shownRef.current });
             else m.onMove(orig + dest);
           },
         },
       },
-      premovable: { enabled: false },
+      premovable: { enabled: false, showDests: true, castle: true },
       draggable: { enabled: true, showGhost: true },
       drawable: { enabled: false, visible: true, brushes: brushes as never },
     });
     return () => api.current?.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.coordinates]); // chessground only reads coordinates at creation, so rebuild on change
+  }, [prefs.coordinates]);
+
+  useEffect(() => {
+    api.current?.cancelPremove();
+  }, [movable?.premoveReset]); // chessground only reads coordinates at creation, so rebuild on change
 
   const destsKey = movable ? `${movable.color}|${[...movable.dests].map(([k, v]) => k + v.join('')).join()}` : '';
 
@@ -139,11 +150,15 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
       check: inCheck,
       lastMove: lastMove as Key[] | undefined,
       movable: { color: movable?.color, dests: (movable?.dests ?? new Map()) as Map<Key, Key[]>, showDests: prefs.legalMoves },
+      premovable: { enabled: premoveOn, showDests: prefs.legalMoves },
       animation: { enabled: prefs.animation !== 'off', duration: ANIMATION_MS[prefs.animation] },
       highlight: { lastMove: prefs.highlightLastMove, check: true },
     });
     cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
-  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs]);
+    // Our turn again: fire the queued premove (chessground drops it if it is no longer legal).
+    if (!premoveOn) cg.cancelPremove();
+    else if (turn === movable?.color) cg.playPremove();
+  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn]);
 
   const choosePromotion = (piece: string | null) => {
     const p = pending;

@@ -187,3 +187,14 @@
   transform: none;
   pointer-events: none;
 }
+
+/* Premoves (queued while the opponent thinks): blue, so they never look like a real move. */
+.board cg-board square.premove-dest {
+  background: radial-gradient(rgba(70, 110, 220, 0.5) 19%, rgba(0, 0, 0, 0) 20%);
+}
+.board cg-board square.oc.premove-dest {
+  background: radial-gradient(transparent 0%, transparent 76%, rgba(70, 110, 220, 0.5) 77%);
+}
+.board cg-board square.current-premove {
+  background-color: rgba(84, 128, 236, 0.5);
+}

@@ -55,6 +55,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const [moves, setMoves] = useState<string[]>(initial.moves);
   const [resigned, setResigned] = useState(initial.resigned);
   const [thinking, setThinking] = useState(false);
+  const [premoveReset, setPremoveReset] = useState(0);
   const [confirmResign, setConfirmResign] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.color === 'w' ? 'white' : 'black');
@@ -116,6 +117,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     getInteractiveEngine(flavor).cancel();
     setThinking(false);
     setMoves(moves.slice(0, lastYours));
+    setPremoveReset((n) => n + 1);
   };
 
   const review = () => {
@@ -131,7 +133,8 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     });
   };
 
-  const yourTurn = !result && turn === you && !thinking;
+  // From the position alone: the 'thinking' flag clears a render after Stockfish's move lands, and a premove must fire on that first render.
+  const yourTurn = !result && turn === you;
   const boardColor = you === 'w' ? 'white' : 'black';
   const outcome = result ? (result.winner === null ? 'draw' : result.winner === you ? 'win' : 'loss') : null;
 
@@ -183,8 +186,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             inCheck={!!last && /[+#]$/.test(last.san)}
             plyKey={moves.length}
             movable={{
-              color: yourTurn ? boardColor : undefined,
+              // Stays yours while Stockfish thinks, so moves made then become premoves.
+              color: result ? undefined : boardColor,
               dests: yourTurn ? legalDests(fen) : new Map(),
+              premove: true,
+              premoveReset,
               isPromotion: (from, to) => isPromotion(fen, from, to),
               onMove: (uci) => {
                 if (!resigned) setMoves((m) => appendUserMove(m, uci, you));

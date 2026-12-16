@@ -58,6 +58,7 @@ export interface BoardPrefs {
   evalBar: boolean;
   badges: boolean;
   animation: AnimationSpeed;
+  premoves: boolean;
 }
 
 export const DEFAULT_PREFS: BoardPrefs = {
@@ -72,6 +73,7 @@ export const DEFAULT_PREFS: BoardPrefs = {
   evalBar: true,
   badges: true,
   animation: 'normal',
+  premoves: true,
 };
 
 const KEY = 'boardPrefs';
@@ -93,6 +95,7 @@ export function sanitize(raw: unknown): BoardPrefs {
     arrows: bool('arrows'),
     evalBar: bool('evalBar'),
     badges: bool('badges'),
+    premoves: bool('premoves'),
     animation: (['off', 'fast', 'normal', 'slow'] as const).includes(r.animation as AnimationSpeed) ? (r.animation as AnimationSpeed) : DEFAULT_PREFS.animation,
   };
 }

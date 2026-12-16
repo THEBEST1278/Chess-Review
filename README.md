@@ -68,6 +68,9 @@ only the 1.8 MB "lite" network.
   play both sides), and each of your tries gets the same Best/Mistake/Blunder grade
   and explanation as a game move. "Back to game" (or Esc) returns to the move you
   branched from.
+- **Premoves.** While Stockfish is thinking you can queue your next move (shown in blue).
+  It plays the moment Stockfish answers if it is still legal, and is dropped otherwise.
+  Click an empty square to cancel; premoved promotions become queens. Toggle in board settings.
 - **Play Stockfish.** The "Play Stockfish" tab starts a game as White, Black, or a
   random color at levels 1–8. Take-backs are allowed, and the game survives a page
   refresh. When it ends, "Review this game" opens the full review.
