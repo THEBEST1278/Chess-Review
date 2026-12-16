@@ -18,6 +18,7 @@ export interface ClassificationConfig {
   brilliant: { minSacrifice: number; maxWinBefore: number; minWinAfter: number; maxEpl: number; qsearchNodeLimit: number };
   miss: { afterOpponent: readonly Classification[]; minEpl: number; keepBlunderIfWorseThanBefore: boolean };
   book: { maxPly: number };
+  tricky: { enabled: boolean; minDefenseGap: number; minThreatGain: number };
 }
 
 export const CLASSIFICATION: ClassificationConfig = {
@@ -70,6 +71,22 @@ export const CLASSIFICATION: ClassificationConfig = {
   book: {
     /** Stop looking for book moves after this many plies. */
     maxPly: 40,
+  },
+
+  /**
+   * Tricky (Chess.com, Dec 2026): a Good or Inaccuracy move that sets the
+   * opponent a hard problem. Here: the move sacrifices material (same measure
+   * as Brilliant) or creates a new threat (mate in one, or winning at least
+   * `minThreatGain` points if the mover moved again), the opponent's best
+   * defense is clearly better than their second-best (it is hard to face),
+   * and the engine's best move is not itself such a trick.
+   */
+  tricky: {
+    enabled: true,
+    /** Opponent's best reply must beat their second-best by at least this much EP. */
+    minDefenseGap: 0.1,
+    /** A threat must win at least this much material (pawn units) if left unanswered. */
+    minThreatGain: 2,
   },
 };
 

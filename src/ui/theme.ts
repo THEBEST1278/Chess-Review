@@ -14,6 +14,7 @@ export const CLASS_COLORS: Record<Classification, string> = {
   best: '#45b54d',
   excellent: '#b8d84e',
   good: '#46b39b',
+  tricky: '#a07cf5',
   book: '#c48b52',
   inaccuracy: '#f6cb45',
   mistake: '#f2852b',
@@ -22,7 +23,7 @@ export const CLASS_COLORS: Record<Classification, string> = {
 };
 
 /** Moves worth calling out on the graph and in summaries. */
-export const NOTABLE: ReadonlySet<Classification> = new Set(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder']);
+export const NOTABLE: ReadonlySet<Classification> = new Set(['brilliant', 'great', 'tricky', 'inaccuracy', 'mistake', 'miss', 'blunder']);
 
 export function applyThemeVars(root: HTMLElement = document.documentElement): void {
   for (const [k, v] of Object.entries(CLASS_COLORS)) root.style.setProperty(`--c-${k}`, v);

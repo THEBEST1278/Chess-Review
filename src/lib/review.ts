@@ -1,7 +1,8 @@
 import { CLASSIFICATION, type ClassificationConfig } from '../config/classification';
 import { gameAccuracy } from './accuracy';
-import { classifyMove, couldBeBrilliant, evaluateMove, type MoveEvaluation, type MoveFacts } from './classify';
+import { classifyMove, couldBeBrilliant, couldBeTricky, evaluateMove, type MoveEvaluation, type MoveFacts } from './classify';
 import { sacrificeSize } from './material';
+import { isTricky } from './tricky';
 import type { BookInfo } from './openings';
 import { isRecapture, sideToMove, type ParsedGame } from './pgn';
 import { CLASSIFICATION_ORDER, type Classification, type Color, type PositionEval } from './types';
@@ -99,7 +100,8 @@ export function buildReport(
       sacrifice = memo;
     }
 
-    const classification = classifyMove({ ...facts, sacrifice }, cfg);
+    const tricky = couldBeTricky(facts, cfg) && !!after && isTricky(ply.fenBefore, ply.uci, evaluation.bestMove, after, cfg);
+    const classification = classifyMove({ ...facts, sacrifice, tricky }, cfg);
     moves.push({
       ply: i,
       color: ply.color,

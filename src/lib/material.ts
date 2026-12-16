@@ -150,6 +150,16 @@ export function sacrificeSize(fen: string, uci: string, minInteresting = CLASSIF
   return Math.max(0, played - Math.max(0, leastLoss));
 }
 
+/**
+ * Material the side to move can win right now with captures (pawn units,
+ * >= 0), by the same capture-only search used for sacrifices.
+ */
+export function captureGain(fen: string, nodeLimit: number = CLASSIFICATION.brilliant.qsearchNodeLimit): number {
+  const chess = new Chess(fen);
+  const balance = materialBalance(chess, chess.turn());
+  return Math.max(0, qsearch(moveOps(chess), balance, -Infinity, Infinity, { nodes: nodeLimit }) - balance);
+}
+
 export function uciToMove(uci: string): { from: string; to: string; promotion?: string } {
   return {
     from: uci.slice(0, 2),

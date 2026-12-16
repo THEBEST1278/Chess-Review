@@ -4,6 +4,7 @@ import type { Classification } from '../lib/types';
 const TEXT_GLYPH: Partial<Record<Classification, string>> = {
   brilliant: '!!',
   great: '!',
+  tricky: '!?',
   inaccuracy: '?!',
   mistake: '?',
   blunder: '??',

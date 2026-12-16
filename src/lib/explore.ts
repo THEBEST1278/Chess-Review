@@ -1,7 +1,8 @@
 import { Chess } from 'chess.js';
 import { CLASSIFICATION, type ClassificationConfig } from '../config/classification';
 import { moveAccuracy } from './accuracy';
-import { classifyMove, couldBeBrilliant, evaluateMove } from './classify';
+import { classifyMove, couldBeBrilliant, couldBeTricky, evaluateMove } from './classify';
+import { isTricky } from './tricky';
 import { sacrificeSize, uciToMove } from './material';
 import type { MoveReport } from './review';
 import type { Color, PositionEval } from './types';
@@ -101,7 +102,10 @@ export function gradeMove(
   return {
     ply: -1,
     color: move.color,
-    classification: classifyMove({ ...facts, sacrifice }, cfg),
+    classification: classifyMove(
+      { ...facts, sacrifice, tricky: couldBeTricky(facts, cfg) && isTricky(move.fenBefore, move.uci, evaluation.bestMove, after, cfg) },
+      cfg,
+    ),
     epl: evaluation.epl,
     evaluation,
     sacrifice,

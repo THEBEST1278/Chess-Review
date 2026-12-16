@@ -10,6 +10,7 @@ export const LABELS: Record<Classification, string> = {
   best: 'Best',
   excellent: 'Excellent',
   good: 'Good',
+  tricky: 'Tricky',
   inaccuracy: 'Inaccuracy',
   mistake: 'Mistake',
   miss: 'Miss',
@@ -72,6 +73,8 @@ export function explain(m: MoveReport, ctx: ExplainContext): string {
       return played.mate === 0 ? `${label} — ${ctx.san} is checkmate.` : `${label} — ${ctx.san} is the engine's top choice.`;
     case 'excellent':
       return `${label} — nearly as strong as ${ctx.bestSan}.`;
+    case 'tricky':
+      return `${label} — ${ctx.san} sets a hard problem: only one reply holds up, though ${ctx.bestSan} was objectively stronger.`;
     case 'good':
       return `${label} — a solid move, though ${ctx.bestSan} was stronger.`;
     case 'miss':

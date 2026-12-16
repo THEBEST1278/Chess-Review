@@ -113,6 +113,8 @@ export interface MoveFacts {
   prevClassification?: Classification;
   /** Mover's expected points before the opponent's previous move. */
   moverEPBeforePrev?: number;
+  /** The move sets the opponent a hard problem (see tricky.ts); only checked for Good/Inaccuracy moves. */
+  tricky?: boolean;
 }
 
 /**
@@ -162,5 +164,13 @@ export function classifyMove(f: MoveFacts, cfg: Config = CLASSIFICATION): Classi
     const harsh = band === 'mistake' || band === 'blunder';
     if (!(cfg.miss.keepBlunderIfWorseThanBefore && worseThanBefore && harsh)) return 'miss';
   }
+  if (cfg.tricky.enabled && f.tricky && (band === 'good' || band === 'inaccuracy')) return 'tricky';
   return band;
+}
+
+/** Cheap pre-check so the trick detection only runs for moves that could be Tricky. */
+export function couldBeTricky(f: Omit<MoveFacts, 'sacrifice' | 'tricky'>, cfg: Config = CLASSIFICATION): boolean {
+  if (!cfg.tricky.enabled || f.isBook || f.playedIsBest) return false;
+  const band = eplBand(Math.max(0, f.bestEP - f.playedEP), cfg);
+  return band === 'good' || band === 'inaccuracy';
 }

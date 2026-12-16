@@ -90,6 +90,7 @@ points (win% / 100, from the mover's view) of the played move compared with the 
 | Great | The engine's top move, **and** the second-best move loses ≥ 0.10 EP |
 | Best | The engine's top move (or an exact tie, or any move that checkmates) |
 | Excellent / Good / Inaccuracy / Mistake | EPL ≤ 0.02 / 0.05 / 0.10 / 0.20 |
+| Tricky | A Good or Inaccuracy move that sets a problem (a sacrifice, or a new threat: mate in one or winning ≥ 2 points), where the opponent's best reply beats their second-best by ≥ 0.10 EP and the best move isn't itself a trick. Plain trades don't count. Chess.com also weighs the player's rating; Ply doesn't. |
 | Blunder | EPL > 0.20 |
 | Miss | The opponent's previous move was a Mistake or Blunder, and this move's EPL is ≥ 0.10 |
 

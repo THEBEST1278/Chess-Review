@@ -34,6 +34,7 @@ export type Classification =
   | 'best'
   | 'excellent'
   | 'good'
+  | 'tricky'
   | 'inaccuracy'
   | 'mistake'
   | 'miss'
@@ -45,6 +46,7 @@ export const CLASSIFICATION_ORDER: Classification[] = [
   'best',
   'excellent',
   'good',
+  'tricky',
   'book',
   'inaccuracy',
   'mistake',

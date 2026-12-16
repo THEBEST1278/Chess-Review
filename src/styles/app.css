@@ -273,6 +273,7 @@ main {
 .badge-best { background: var(--c-best); }
 .badge-excellent { background: var(--c-excellent); }
 .badge-good { background: var(--c-good); }
+.badge-tricky { background: var(--c-tricky); }
 .badge-book { background: var(--c-book); }
 .badge-inaccuracy { background: var(--c-inaccuracy); }
 .badge-mistake { background: var(--c-mistake); }
@@ -949,6 +950,7 @@ main {
 .coach-best { --cc: var(--c-best); }
 .coach-excellent { --cc: var(--c-excellent); }
 .coach-good { --cc: var(--c-good); }
+.coach-tricky { --cc: var(--c-tricky); }
 .coach-book { --cc: var(--c-book); }
 .coach-inaccuracy { --cc: var(--c-inaccuracy); }
 .coach-mistake { --cc: var(--c-mistake); }
