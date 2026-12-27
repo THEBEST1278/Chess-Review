@@ -91,8 +91,8 @@ random legal move. All of these numbers are in **`src/config/play.ts`**.
   per side (`ROULETTE` in the config), against normal Stockfish, which doesn't plan for the
   explosions. **Fog of War**: you only see what your pieces
   reach, and win by capturing the king. The engine is fogged too: `src/lib/fog.ts` gives it a
-  guess built from what its side has seen, never the real board. A finished game can be
-  replayed without the fog. **Secret Queen**: one
+  guess built from what its side has seen, never the real board. (Every
+  finished variant game can be replayed move by move with nothing hidden.) **Secret Queen**: one
   random pawn per side is a queen in disguise until it moves or checks like one; Stockfish is
   told yours is a pawn. Variants are listed in `src/config/variants.ts`; their rules are in
   `src/lib/variantRules.ts`, checked against the engine by the tests.

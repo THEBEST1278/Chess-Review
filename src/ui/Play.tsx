@@ -71,7 +71,10 @@ interface GameView {
 }
 
 /** The board draws frogs in place of knights, and secret queens as pawns. */
-const boardFen = (p: Position) => disguise(toFen(p)).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N'));
+const drawable = (fen: string) => disguise(fen).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N'));
+const boardFen = (p: Position) => drawable(toFen(p));
+/** For when the game is over: secret queens drawn as queens. */
+const revealed = (fen: string) => drawable(fen.replace(/^\S+/, (rows) => rows.replace(/s/g, 'q').replace(/S/g, 'Q')));
 
 const PIECE_NAMES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 /** How long an exploding piece stands on its new square first. */
@@ -167,18 +170,21 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   }, [moves]);
   const result = resigned ? resignation(you) : view.result;
   const last = plies[plies.length - 1];
-  // After a game in the fog, step through it with the fog lifted (0 = the start).
-  const canReplay = !!variant?.fog && !!result && plies.length > 0;
+  // After a variant game, step through it with nothing hidden (0 = the start).
+  const canReplay = !!variant && !!result && plies.length > 0;
   const [replayAt, setReplayAt] = useState(Infinity);
   const at = Math.min(replayAt, plies.length);
   const goTo = (n: number) => setReplayAt(Math.max(0, Math.min(plies.length, n)));
   const replayed = canReplay ? plies[at - 1] : undefined;
+  /** The move that led to the position on the board. */
+  const shown = canReplay ? replayed : last;
+  const exploded = !landed && !!shown?.san.includes('💥');
   // Your side of the fog; it lifts when the game is over.
   const fogged = useMemo(() => (variant?.fog && variantGame && !result ? foggedView(variantGame.position, you) : null), [view, !!result]);
   const hidden = fogged && [...fogged.hidden].map(squareName);
   const shownPlies = useMemo(() => (fogged ? plies.map((p) => ({ ...p, san: foggedSan(p, you, variant!) })) : plies), [fogged, plies]);
   // Where Stockfish took a piece is no secret, even in the fog.
-  const lastMove = canReplay ? replayed && [replayed.from, replayed.to] : last && [last.from, last.to].filter((s) => !hidden?.includes(s) || (s === last.to && !!last.captured));
+  const lastMove = shown && [shown.from, shown.to].filter((s) => !hidden?.includes(s) || (s === shown.to && !!shown.captured));
 
   useEffect(() => {
     save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned } satisfies SavedGame);
@@ -258,6 +264,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     setThinking(false);
     setMoves(moves.slice(0, lastYours));
     setPremoveReset((n) => n + 1);
+    setReplayAt(Infinity);
   };
 
   const review = () => {
@@ -282,13 +289,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     variant?.roulette &&
     variantGame && (
       <span class="boom-count" title="Pieces lost to explosions">
-        💥 {variantGame.lost[c]}/{ROULETTE.maxPerSide}
+        💥 {plies.slice(0, canReplay ? at : undefined).filter((p) => p.color === c && p.san.includes('💥')).length}/{ROULETTE.maxPerSide}
       </span>
     );
-  // Once the game is over, secret queens that were never exposed show themselves.
-  const secretsOut = variant?.secretQueen && variantGame && result ? disguise(disguise(toFen(variantGame.position), 'w'), 'b') : null;
-  const secretNews = variant?.secretQueen ? secretQueenNews(last, you, result && initial.startFen) : [];
-  const bang = !landed && variantGame?.landed && last && `💥 ${last.color === you ? 'Your' : 'Stockfish’s'} ${PIECE_NAMES[last.promotion ?? last.piece]} exploded!`;
+  const secretNews = variant?.secretQueen ? secretQueenNews(shown, you, result && initial.startFen) : [];
+  const bang = exploded && shown && `💥 ${shown.color === you ? 'Your' : 'Stockfish’s'} ${PIECE_NAMES[shown.promotion ?? shown.piece]} exploded!`;
 
   const opponent = (
     <div class={`play-player play-bot ${thinking ? 'is-thinking' : ''}`}>
@@ -334,15 +339,15 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         <div class="board-row">
           <Board
             // Until the bang it is never your turn, so premoves still queue.
-            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fogged ? boardFen(fogged.position) : secretsOut ? secretsOut : canReplay ? (replayed?.fenAfter ?? variant!.startFen) : fen}
+            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fogged ? boardFen(fogged.position) : canReplay ? revealed(replayed?.fenAfter ?? initial.startFen ?? variant.startFen) : fen}
             orientation={orientation}
             lastMove={lastMove}
             fog={hidden ?? undefined}
             arrows={[]}
-            inCheck={!landed && !!last && /[+#]$/.test(last.san)}
+            inCheck={!landed && !!shown && /[+#]$/.test(shown.san)}
             plyKey={canReplay ? at : moves.length}
             frogs={variant?.knight === 'f'}
-            explosion={!landed && variantGame?.landed ? last?.to : undefined}
+            explosion={exploded ? shown?.to : undefined}
             movable={{
               // Stays yours while Stockfish thinks, so moves made then become premoves.
               color: result ? undefined : boardColor,
@@ -411,7 +416,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                   >
-                    Replay without fog
+                    {variant.fog ? 'Replay without fog' : 'Replay'}
                   </button>
                 )}
                 <button class={`btn ${variant && !canReplay ? 'btn-primary' : ''}`} onClick={onNewGame}>
