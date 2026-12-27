@@ -1,11 +1,12 @@
 import { useRef, useState } from 'preact/hooks';
-import { VARIANTS, variantById } from '../config/variants';
+import { playableWithFriend, VARIANTS, variantById } from '../config/variants';
 import { CUSTOM_ID, type CustomSetup } from '../lib/custom';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import type { FriendGame } from './Friend';
 import type { SavedGame } from './Play';
 import { FriendSetup } from './FriendSetup';
+import { OpponentSetup } from './OpponentSetup';
 import { Playground } from './Playground';
 import { PlaySetup } from './PlaySetup';
 
@@ -24,14 +25,14 @@ export interface PlayHubProps {
   onPlay: (color: Color, level: number) => void;
   onResume: () => void;
   savedFriendGame: FriendGame | null;
-  onPlayFriend: (white: string, black: string, autoFlip: boolean, custom?: CustomSetup) => void;
+  onPlayFriend: (white: string, black: string, autoFlip: boolean, rules?: Pick<FriendGame, 'variant' | 'custom'>) => void;
   onResumeFriend: () => void;
   savedVariantGame: SavedGame | null;
   onPlayVariant: (variant: string, color: Color, level: number) => void;
   onResumeVariant: () => void;
   onPlayCustom: (setup: CustomSetup, color: Color, level: number) => void;
-  savedCustomFriendGame: FriendGame | null;
-  onResumeCustomFriend: () => void;
+  savedVariantFriendGame: FriendGame | null;
+  onResumeVariantFriend: () => void;
 }
 
 /** Pick a variant (when there is more than one), read its rules, and play it. */
@@ -45,6 +46,12 @@ function Variants(props: PlayHubProps) {
   const playground = useRef<HTMLDivElement>(null);
   const custom = id === CUSTOM_ID;
   const variant = variantById(id) ?? VARIANTS[0];
+  const savedFriend = props.savedVariantFriendGame;
+  const bot = {
+    saved: saved?.variant === variant.id ? saved : null,
+    onStart: (color: Color, level: number) => onPlayVariant(variant.id, color, level),
+    onResume: onResumeVariant,
+  };
   return (
     <>
       <div class="variant-list" role="radiogroup" aria-label="Variant">
@@ -86,11 +93,16 @@ function Variants(props: PlayHubProps) {
               <li key={r}>{r}</li>
             ))}
           </ul>
-          <PlaySetup
-            saved={saved?.variant === variant.id ? saved : null}
-            onStart={(color, level) => onPlayVariant(variant.id, color, level)}
-            onResume={onResumeVariant}
-          />
+          {playableWithFriend(variant) ? (
+            <OpponentSetup
+              {...bot}
+              savedFriend={savedFriend?.variant === variant.id ? savedFriend : null}
+              onStartFriend={(white, black, autoFlip) => props.onPlayFriend(white, black, autoFlip, { variant: variant.id })}
+              onResumeFriend={props.onResumeVariantFriend}
+            />
+          ) : (
+            <PlaySetup {...bot} />
+          )}
         </>
       )}
     </>

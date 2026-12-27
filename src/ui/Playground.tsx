@@ -5,14 +5,13 @@ import { dragNewPiece } from '@lichess-org/chessground/drag';
 import type { Key, Piece } from '@lichess-org/chessground/types';
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { customRules, isSetup, KINGS_ONLY, mirrored, NEW_SETUP, placePiece, setupProblem, START_BOARD, type CustomRules, type CustomSetup } from '../lib/custom';
+import { CUSTOM_ID, customRules, isSetup, KINGS_ONLY, mirrored, NEW_SETUP, placePiece, setupProblem, START_BOARD, type CustomRules, type CustomSetup } from '../lib/custom';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { boardOf, piecesOf, ROLES, showPieces } from './Board';
 import { useBoardPrefs } from './boardPrefs';
-import { FriendSetup } from './FriendSetup';
+import { OpponentSetup } from './OpponentSetup';
 import type { PlayHubProps } from './PlayHub';
-import { PlaySetup } from './PlaySetup';
 
 const PALETTE = ['k', 'q', 'r', 'b', 'n', 'p', 'f', 'w', 'l'];
 const RULES: [keyof CustomRules, string, string][] = [
@@ -119,7 +118,6 @@ export function Playground(props: PlayHubProps) {
     return isSetup(saved) ? saved : NEW_SETUP;
   });
   const [tool, setTool] = useState<Tool>(null);
-  const [against, setAgainst] = useState<'stockfish' | 'friend'>(() => (load<string>('customAgainst', 'stockfish') === 'friend' ? 'friend' : 'stockfish'));
   const cg = useRef<Api | null>(null);
   const { board, rules } = setup;
   const change = (part: Partial<CustomSetup>) =>
@@ -164,7 +162,6 @@ export function Playground(props: PlayHubProps) {
     </div>
   );
 
-  const saved = props.savedVariantGame?.custom ? props.savedVariantGame : null;
   return (
     <div class="playground">
       <p class="muted setup-blurb">
@@ -216,38 +213,15 @@ export function Playground(props: PlayHubProps) {
       <p class="setup-problem" role="status">
         {problem}
       </p>
-      <div class="seg seg-lg play-modes" role="radiogroup" aria-label="Opponent">
-        {(
-          [
-            ['stockfish', 'vs Stockfish'],
-            ['friend', 'vs a friend'],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={against === value}
-            class={against === value ? 'on' : ''}
-            onClick={() => {
-              setAgainst(value);
-              save('customAgainst', value);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {against === 'stockfish' ? (
-        <PlaySetup saved={saved} disabled={!!problem} onStart={(color, level) => props.onPlayCustom(setup, color, level)} onResume={props.onResumeVariant} />
-      ) : (
-        <FriendSetup
-          saved={props.savedCustomFriendGame}
-          disabled={!!problem}
-          onStart={(white, black, autoFlip) => props.onPlayFriend(white, black, autoFlip, setup)}
-          onResume={props.onResumeCustomFriend}
-        />
-      )}
+      <OpponentSetup
+        disabled={!!problem}
+        saved={props.savedVariantGame?.custom ? props.savedVariantGame : null}
+        onStart={(color, level) => props.onPlayCustom(setup, color, level)}
+        onResume={props.onResumeVariant}
+        savedFriend={props.savedVariantFriendGame?.custom ? props.savedVariantFriendGame : null}
+        onStartFriend={(white, black, autoFlip) => props.onPlayFriend(white, black, autoFlip, { variant: CUSTOM_ID, custom: setup })}
+        onResumeFriend={props.onResumeVariantFriend}
+      />
     </div>
   );
 }

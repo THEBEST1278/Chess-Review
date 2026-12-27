@@ -31,6 +31,9 @@ export const ROULETTE = {
   maxPerSide: 5,
 };
 
+/** Hidden information gives itself away when two players share a screen. */
+export const playableWithFriend = (v: Variant): boolean => !v.fog && !v.secretQueen;
+
 export const FROGS: Variant = {
   id: 'frogs',
   name: 'Frogs',
@@ -52,7 +55,7 @@ export const RUSSIAN_ROULETTE: Variant = {
   name: 'Russian Roulette',
   tagline: 'Every piece you move might explode.',
   howTo: [
-    'Each time a piece moves, there’s a 1 in 6 chance it explodes and is gone. This goes for Stockfish too.',
+    'Each time a piece moves, there’s a 1 in 6 chance it explodes and is gone. This goes for both sides.',
     'The move still counts: if the piece captured something first, that’s gone as well.',
     `Each side can lose at most ${ROULETTE.maxPerSide} pieces to explosions per game.`,
     'Kings never explode, and neither does a piece that is all that shields its own king from check.',

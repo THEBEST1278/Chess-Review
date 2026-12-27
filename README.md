@@ -99,7 +99,8 @@ random legal move. All of these numbers are in **`src/config/play.ts`**.
   Stockfish what they are up to. **Wildebeest**: knights that can also jump 3+1. **Atomic**:
   captures explode. **Meteors**: every 2 to 3 moves one destroys a random square. **Custom**: a
   playground where you drag any pieces onto the board, mix Atomic, Meteors and Russian Roulette, and play the result against
-  Stockfish or a friend on the same device (`src/lib/custom.ts`, `src/ui/Playground.tsx`). Variants are listed in `src/config/variants.ts`; their rules are in
+  Stockfish or a friend on the same device (`src/lib/custom.ts`, `src/ui/Playground.tsx`). Every variant except Fog of War and Secret Queen (hidden information, one screen) can also be played against a friend on
+  the same device. Variants are listed in `src/config/variants.ts`; their rules are in
   `src/lib/variantRules.ts`, checked against the engine by the tests.
 
 ## Tuning classifications

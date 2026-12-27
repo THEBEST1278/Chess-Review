@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { playableWithFriend } from '../config/variants';
 import { isSetup, variantOf, type CustomSetup } from '../lib/custom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
 import { agreedDraw, appendUserMove, buildFriendPgn, describeFriendResult, resignation, type PlayResult } from '../lib/play';
@@ -21,16 +22,21 @@ export interface FriendGame {
   /** Set when the players ended the game themselves. */
   ended: { by: 'draw' } | { by: 'resign'; color: Color } | null;
   startedAt: number;
-  /** The playground: this game's own pieces and rules. Normal chess when missing. */
+  /** Variant id; normal chess when missing. */
+  variant?: string;
+  /** The playground: this game's own pieces and rules, instead of a variant from the list. */
   custom?: CustomSetup;
 }
 
 const FRIEND_GAME_KEY = 'friendGame';
-const CUSTOM_FRIEND_GAME_KEY = 'customFriendGame';
+/** One slot for all variants, the playground included (which came first, hence the name). */
+const VARIANT_FRIEND_GAME_KEY = 'customFriendGame';
 /** Long enough to see the move land before the board turns around. */
 const FLIP_DELAY_MS = 450;
 
-export const saveFriendGame = (g: FriendGame) => save(g.custom ? CUSTOM_FRIEND_GAME_KEY : FRIEND_GAME_KEY, g);
+/** (Playground games saved by older versions have no variant id.) */
+export const isVariantGame = (g: FriendGame) => !!g.variant || !!g.custom;
+export const saveFriendGame = (g: FriendGame) => save(isVariantGame(g) ? VARIANT_FRIEND_GAME_KEY : FRIEND_GAME_KEY, g);
 
 function resultOf(played: PlayResult | null, ended: FriendGame['ended']): PlayResult | null {
   if (ended) return ended.by === 'draw' ? agreedDraw() : resignation(ended.color);
@@ -38,12 +44,14 @@ function resultOf(played: PlayResult | null, ended: FriendGame['ended']): PlayRe
 }
 
 /** The saved two-player game, if it is still in progress (and not corrupt). */
-export function unfinishedFriendGame(custom = false): FriendGame | null {
-  const g = load<FriendGame | null>(custom ? CUSTOM_FRIEND_GAME_KEY : FRIEND_GAME_KEY, null);
+export function unfinishedFriendGame(ofVariant = false): FriendGame | null {
+  const g = load<FriendGame | null>(ofVariant ? VARIANT_FRIEND_GAME_KEY : FRIEND_GAME_KEY, null);
   try {
-    if (custom && !isSetup(g?.custom)) return null;
     if (!g || g.ended || typeof g.white !== 'string' || typeof g.black !== 'string' || !Array.isArray(g.moves) || !g.moves.length) return null;
-    return viewGame(g.moves, variantOf(g)).result ? null : g;
+    if (g.custom && !isSetup(g.custom)) return null;
+    const variant = variantOf(g);
+    if (ofVariant && !(variant && playableWithFriend(variant))) return null;
+    return viewGame(g.moves, variant).result ? null : g;
   } catch {
     return null;
   }
@@ -129,7 +137,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
             arrows={[]}
             inCheck={!landed && !!shown && /[+#]/.test(shown.san)}
             plyKey={canReplay ? at : moves.length}
-            promotions={variant?.promotions}
+            promotions={variant && (variant.promotions ?? ['q', variant.knight, 'r', 'b'])}
             booms={landed ? undefined : booms(variantGame, shown, variant)}
             meteor={meteor}
             snails={snailInfo?.onBoard}
@@ -173,7 +181,10 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
           ) : (
             <>
               <span class="play-result">{names[turn]} to move</span>
-              <span class="muted">{!landed && !!last && /[+#]/.test(last.san) ? 'Check!' : 'Pass the device after each move.'}</span>
+              <span class="muted">
+                {variant && `${variant.name} · `}
+                {!landed && !!last && /[+#]/.test(last.san) ? 'Check!' : 'Pass the device after each move.'}
+              </span>
             </>
           )}
           {!landed && <BangNews game={variantGame} ply={shown} owner={owner} bad={() => true} />}

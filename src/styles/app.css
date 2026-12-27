@@ -2222,6 +2222,8 @@ main {
 /* The playground: board editor, pieces to pick from, rules to mix. */
 .playground {
   display: grid;
+  /* Never wider than the screen, whatever is inside. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   scroll-margin-top: 12px;
 }

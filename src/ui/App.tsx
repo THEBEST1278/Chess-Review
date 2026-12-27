@@ -17,7 +17,7 @@ import { secretQueenStart } from '../lib/variantRules';
 import { variantById } from '../config/variants';
 import { load, save } from '../lib/storage';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
-import { Friend, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
+import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
 import { Home, type Filters, type HomeTab, type ListState } from './Home';
 import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
 import type { PlayMode } from './PlayHub';
@@ -194,7 +194,7 @@ export function App() {
     saveFriendGame(g);
     setTab('play');
     setFriend(g);
-    history.pushState(null, '', g.custom ? '#playground' : '#friend');
+    history.pushState(null, '', isVariantGame(g) ? '#playground' : '#friend');
     window.scrollTo(0, 0);
   };
 
@@ -291,13 +291,13 @@ export function App() {
                 if (g) startPlay(g);
               },
               onPlayCustom: (custom, color, level) => startPlay({ variant: CUSTOM_ID, custom, color, level, moves: [], resigned: false, startedAt: Date.now() }),
-              savedCustomFriendGame: tab === 'play' && playMode === 'variants' ? unfinishedFriendGame(true) : null,
-              onResumeCustomFriend: () => {
+              savedVariantFriendGame: tab === 'play' && playMode === 'variants' ? unfinishedFriendGame(true) : null,
+              onResumeVariantFriend: () => {
                 const g = unfinishedFriendGame(true);
                 if (g) startFriend(g);
               },
               savedFriendGame: tab === 'play' && playMode === 'friend' ? unfinishedFriendGame() : null,
-              onPlayFriend: (white, black, autoFlip, custom) => startFriend({ white, black, autoFlip, custom, moves: [], ended: null, startedAt: Date.now() }),
+              onPlayFriend: (white, black, autoFlip, rules) => startFriend({ white, black, autoFlip, ...rules, moves: [], ended: null, startedAt: Date.now() }),
               onResumeFriend: () => {
                 const g = unfinishedFriendGame();
                 if (g) startFriend(g);
