@@ -1,0 +1,262 @@
+diff --git a/src/bitboard.cpp b/src/bitboard.cpp
+index 4bd4f7d..1083537 100644
+--- a/src/bitboard.cpp
++++ b/src/bitboard.cpp
+@@ -282,6 +282,8 @@ void Bitboards::init_pieces() {
+                       if (!limit)
+                           leaper |= safe_destination(s, c == WHITE ? d : -d);
+                   }
++                  if (pi->universal[modality])
++                      pseudo = leaper = AllSquares ^ s;
+                   pseudo |= sliding_attack<RIDER>(pi->slider[modality], s, 0, c);
+                   pseudo |= sliding_attack<UNLIMITED_RIDER>(pi->hopper[modality], s, 0, c);
+               }
+diff --git a/src/main.cpp b/src/main.cpp
+index 7934e8b..bc292cb 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -35,6 +35,13 @@
+ 
+ using namespace Stockfish;
+ 
++// Ply: runs one UCI command to completion
++extern "C" void uci_command(char* cmd) {
++  char name[] = "ply";
++  char* args[] = { name, cmd };
++  UCI::loop(2, args);
++}
++
+ int main(int argc, char* argv[]) {
+ 
+   std::cout << engine_info() << std::endl;
+@@ -53,11 +60,5 @@ int main(int argc, char* argv[]) {
+   Search::clear(); // After threads are up
+   Eval::NNUE::init();
+ 
+-  UCI::loop(argc, argv);
+-
+-  Threads.set(0);
+-  variants.clear_all();
+-  pieceMap.clear_all();
+-  delete XBoard::stateMachine;
+-  return 0;
++  return 0; // Ply: the runtime stays alive for uci_command
+ }
+diff --git a/src/piece.cpp b/src/piece.cpp
+index a5b0703..ac8cec4 100644
+--- a/src/piece.cpp
++++ b/src/piece.cpp
+@@ -97,6 +97,16 @@ namespace {
+               }
+               prelimDirections.push_back(std::string(2, c));
+           }
++          // Ply: universal leaper
++          else if (c == 'U')
++          {
++              if (moveModalities.size() == 0)
++                  moveModalities = {MODALITY_QUIET, MODALITY_CAPTURE};
++              for (auto modality : moveModalities)
++                  p->universal[modality] = true;
++              moveModalities.clear();
++              prelimDirections.clear();
++          }
+           // Move atom
+           else if (leaperAtoms.find(c) != leaperAtoms.end() || riderAtoms.find(c) != riderAtoms.end())
+           {
+diff --git a/src/piece.h b/src/piece.h
+index b8def1c..e136d17 100644
+--- a/src/piece.h
++++ b/src/piece.h
+@@ -37,6 +37,7 @@ struct PieceInfo {
+   std::map<Direction, int> steps[MOVE_MODALITY_NB] = {};
+   std::map<Direction, int> slider[MOVE_MODALITY_NB] = {};
+   std::map<Direction, int> hopper[MOVE_MODALITY_NB] = {};
++  bool universal[MOVE_MODALITY_NB] = {}; // Ply: reaches every square (Betza U)
+ };
+ 
+ struct PieceMap : public std::map<PieceType, const PieceInfo*> {
+diff --git a/src/psqt.cpp b/src/psqt.cpp
+index 93e8548..b60bceb 100644
+--- a/src/psqt.cpp
++++ b/src/psqt.cpp
+@@ -166,6 +166,9 @@ Value piece_value(Phase phase, PieceType pt)
+             // Rook sliding directions are more valuable, especially in endgame
+             + (phase == MG ?  10 :  30) * std::count_if(pi->slider[MODALITY_CAPTURE].begin(), pi->slider[MODALITY_CAPTURE].end(), [](const std::pair<const Direction, int>& d) { return std::abs(d.first) == NORTH || std::abs(d.first) == 1; })
+             + (phase == MG ?  30 :  45) * std::count_if(pi->slider[MODALITY_QUIET].begin(), pi->slider[MODALITY_QUIET].end(), [](const std::pair<const Direction, int>& d) { return std::abs(d.first) == NORTH || std::abs(d.first) == 1; });
++    // Ply: a universal leaper that cannot capture is a blocker, worth little more than a pawn
++    if (pi->universal[MODALITY_QUIET])
++        v0 += phase == MG ? 200 : 220;
+     return Value(v0 * exp(double(v0) / 10000));
+ }
+ 
+diff --git a/src/thread.cpp b/src/thread.cpp
+index 24621d7..62ae410 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -36,9 +36,8 @@ ThreadPool Threads; // Global object
+ /// Thread constructor launches the thread and waits until it goes to sleep
+ /// in idle_loop(). Note that 'searching' and 'exit' should be already set.
+ 
+-Thread::Thread(size_t n) : idx(n), stdThread(&Thread::idle_loop, this) {
+-
+-  wait_for_search_finished();
++// Ply: single-threaded build. The search runs inside the "go" command.
++Thread::Thread(size_t n) : idx(n), searching(false) {
+ }
+ 
+ 
+@@ -49,9 +48,6 @@ Thread::~Thread() {
+ 
+   assert(!searching);
+ 
+-  exit = true;
+-  start_searching();
+-  stdThread.join();
+ }
+ 
+ 
+@@ -79,9 +75,9 @@ void Thread::clear() {
+ 
+ void Thread::start_searching() {
+ 
+-  std::lock_guard<std::mutex> lk(mutex);
+   searching = true;
+-  cv.notify_one(); // Wake up the thread in idle_loop()
++  search();
++  searching = false;
+ }
+ 
+ 
+@@ -90,8 +86,6 @@ void Thread::start_searching() {
+ 
+ void Thread::wait_for_search_finished() {
+ 
+-  std::unique_lock<std::mutex> lk(mutex);
+-  cv.wait(lk, [&]{ return !searching; });
+ }
+ 
+ 
+diff --git a/src/thread.h b/src/thread.h
+index 4a5f538..a9d7f04 100644
+--- a/src/thread.h
++++ b/src/thread.h
+@@ -44,8 +44,7 @@ class Thread {
+   std::mutex mutex;
+   std::condition_variable cv;
+   size_t idx;
+-  bool exit = false, searching = true; // Set before starting std::thread
+-  NativeThread stdThread;
++  bool exit = false, searching;
+ 
+ public:
+   explicit Thread(size_t);
+diff --git a/src/tt.cpp b/src/tt.cpp
+index 72374d7..7bf181a 100644
+--- a/src/tt.cpp
++++ b/src/tt.cpp
+@@ -85,28 +85,7 @@ void TranspositionTable::resize(size_t mbSize) {
+ 
+ void TranspositionTable::clear() {
+ 
+-  std::vector<std::thread> threads;
+-
+-  for (size_t idx = 0; idx < Options["Threads"]; ++idx)
+-  {
+-      threads.emplace_back([this, idx]() {
+-
+-          // Thread binding gives faster search on systems with a first-touch policy
+-          if (Options["Threads"] > 8)
+-              WinProcGroup::bindThisThread(idx);
+-
+-          // Each thread will zero its part of the hash table
+-          const size_t stride = size_t(clusterCount / Options["Threads"]),
+-                       start  = size_t(stride * idx),
+-                       len    = idx != Options["Threads"] - 1 ?
+-                                stride : clusterCount - start;
+-
+-          std::memset(&table[start], 0, len * sizeof(Cluster));
+-      });
+-  }
+-
+-  for (std::thread& th : threads)
+-      th.join();
++  std::memset(table, 0, clusterCount * sizeof(Cluster)); // Ply: single-threaded
+ }
+ 
+ 
+diff --git a/src/uci.cpp b/src/uci.cpp
+index 5b5aaa7..6d815f1 100644
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -272,20 +272,25 @@ namespace {
+ 
+ void UCI::loop(int argc, char* argv[]) {
+ 
+-  Position pos;
++  // Ply: called once per command, so the game state outlives a call
++  static Position pos;
++  static StateListPtr states(new std::deque<StateInfo>(1));
++  static bool ready = false;
+   string token, cmd;
+-  StateListPtr states(new std::deque<StateInfo>(1));
+ 
+   assert(variants.find(Options["UCI_Variant"])->second != nullptr);
+-  pos.set(variants.find(Options["UCI_Variant"])->second, variants.find(Options["UCI_Variant"])->second->startFen, false, &states->back(), Threads.main());
++  if (!ready)
++      pos.set(variants.find(Options["UCI_Variant"])->second, variants.find(Options["UCI_Variant"])->second->startFen, false, &states->back(), Threads.main());
+ 
+   for (int i = 1; i < argc; ++i)
+       cmd += std::string(argv[i]) + " ";
+ 
+   // XBoard state machine
+-  XBoard::stateMachine = new XBoard::StateMachine(pos, states);
++  if (!ready)
++      XBoard::stateMachine = new XBoard::StateMachine(pos, states);
++  ready = true;
+   // UCCI banmoves state
+-  std::vector<Move> banmoves = {};
++  static std::vector<Move> banmoves = {};
+ 
+   do {
+       if (argc == 1 && !getline(cin, cmd)) // Block here waiting for input or EOF
+diff --git a/src/ucioption.cpp b/src/ucioption.cpp
+index 8618bb8..d7efcc1 100644
+--- a/src/ucioption.cpp
++++ b/src/ucioption.cpp
+@@ -191,7 +191,7 @@ void init(OptionsMap& o) {
+   o["SyzygyProbeDepth"]      << Option(1, 1, 100);
+   o["Syzygy50MoveRule"]      << Option(true);
+   o["SyzygyProbeLimit"]      << Option(7, 0, 7);
+-  o["Use NNUE"]              << Option(true, on_use_NNUE);
++  o["Use NNUE"]              << Option(false, on_use_NNUE);
+ #ifndef NNUE_EMBEDDING_OFF
+   o["EvalFile"]              << Option(EvalFileDefaultName, on_eval_file);
+ #else
+diff --git a/src/variant.cpp b/src/variant.cpp
+index ccec15d..19b0acb 100644
+--- a/src/variant.cpp
++++ b/src/variant.cpp
+@@ -207,6 +207,15 @@ namespace {
+         v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, CUSTOM_PIECES};
+         return v;
+     }
++    // Ply: Frogs. Knights are replaced by frogs, which jump to any empty square but never capture.
++    Variant* frogs_variant() {
++        Variant* v = chess_variant_base()->init();
++        v->remove_piece(KNIGHT);
++        v->add_piece(CUSTOM_PIECES, 'f', "mU");
++        v->startFen = "rfbqkbfr/pppppppp/8/8/8/8/PPPPPPPP/RFBQKBFR w KQkq - 0 1";
++        v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, CUSTOM_PIECES};
++        return v;
++    }
+     // Grasshopper chess
+     // https://en.wikipedia.org/wiki/Grasshopper_chess
+     Variant* grasshopper_variant() {
+@@ -1367,6 +1376,7 @@ namespace {
+ void VariantMap::init() {
+     // Add to UCI_Variant option
+     add("chess", chess_variant());
++    add("frogs", frogs_variant());
+     add("normal", chess_variant());
+     add("fischerandom", chess960_variant());
+     add("nocastle", nocastle_variant());

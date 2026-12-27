@@ -2,13 +2,15 @@ import { Chess } from 'chess.js';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BOT_MIN_THINK_MS, botLevel } from '../config/play';
 import { getInteractiveEngine } from '../engine/interactive';
-import type { EngineFlavor } from '../engine/pool';
+import { variantEngine, type EngineFlavor } from '../engine/pool';
+import { VARIANT_MAX_THINK_MS, variantById, type Variant } from '../config/variants';
 import { pickBotMove } from '../lib/botpick';
 import { isPromotion, legalDests, legalUcis, replay } from '../lib/explore';
-import { appendUserMove, botName, buildPlayPgn, describeResult, detectResult, resignation } from '../lib/play';
+import { appendUserMove, botName, buildPlayPgn, describeResult, detectResult, resignation, type PlayResult } from '../lib/play';
 import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
 import { save } from '../lib/storage';
 import type { Color } from '../lib/types';
+import { moveUci, replayVariant, squareName, toFen } from '../lib/variantRules';
 import { Board } from './Board';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
@@ -22,9 +24,12 @@ export interface SavedGame {
   moves: string[];
   resigned: boolean;
   startedAt: number;
+  /** Variant id; normal chess when missing. */
+  variant?: string;
 }
 
 export const SAVED_GAME_KEY = 'playGame';
+export const SAVED_VARIANT_KEY = 'variantGame';
 const START = new Chess().fen();
 
 interface Props {
@@ -51,6 +56,61 @@ export function pliesOf(chess: Chess): Ply[] {
   }));
 }
 
+interface GameView {
+  fen: string;
+  turn: Color;
+  plies: Ply[];
+  result: PlayResult | null;
+  ucis: string[];
+  dests: Map<string, string[]>;
+  isPromotion: (from: string, to: string) => boolean;
+}
+
+function viewGame(moves: string[], variant: Variant | undefined): GameView {
+  if (!variant) {
+    const chess = replay(START, moves);
+    const fen = chess.fen();
+    return {
+      fen,
+      turn: chess.turn(),
+      plies: pliesOf(chess),
+      result: detectResult(chess),
+      ucis: legalUcis(fen),
+      dests: legalDests(fen),
+      isPromotion: (from, to) => isPromotion(fen, from, to),
+    };
+  }
+  const game = replayVariant(variant.startFen, moves);
+  const dests = new Map<string, string[]>();
+  for (const m of game.legal) {
+    const from = squareName(m.from);
+    dests.set(from, [...(dests.get(from) ?? []), squareName(m.to)]);
+  }
+  const ucis = game.legal.map(moveUci);
+  return {
+    // The board draws frogs in place of knights.
+    fen: toFen(game.position).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N')),
+    turn: game.position.turn,
+    plies: game.plies,
+    result: game.result,
+    ucis,
+    dests,
+    isPromotion: (from, to) => ucis.includes(`${from}${to}q`),
+  };
+}
+
+/** Is this saved game still going? False if it is over, never started, or corrupt. */
+export function isUnfinished(g: SavedGame | null): g is SavedGame {
+  try {
+    if (!g || g.resigned || !Array.isArray(g.moves) || !g.moves.length) return false;
+    const variant = variantById(g.variant);
+    if (g.variant && !variant) return false;
+    return !viewGame(g.moves, variant).result;
+  } catch {
+    return false;
+  }
+}
+
 export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const [moves, setMoves] = useState<string[]>(initial.moves);
   const [resigned, setResigned] = useState(initial.resigned);
@@ -61,16 +121,16 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.color === 'w' ? 'white' : 'black');
   const level = botLevel(initial.level);
   const you = initial.color;
+  const variant = variantById(initial.variant);
+  const engine = variant ? variantEngine(variant.id) : flavor;
 
-  const chess = useMemo(() => replay(START, moves), [moves]);
-  const plies = useMemo(() => pliesOf(chess), [chess]);
-  const fen = chess.fen();
-  const turn = chess.turn();
-  const result = resigned ? resignation(you) : detectResult(chess);
+  const view = useMemo(() => viewGame(moves, variant), [moves]);
+  const { fen, plies, turn } = view;
+  const result = resigned ? resignation(you) : view.result;
   const last = plies[plies.length - 1];
 
   useEffect(() => {
-    save(SAVED_GAME_KEY, { ...initial, moves, resigned } satisfies SavedGame);
+    save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned } satisfies SavedGame);
   }, [moves, resigned]);
 
   // Stockfish's turn.
@@ -83,11 +143,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     const started = performance.now();
     setThinking(true);
     setError(null);
-    getInteractiveEngine(flavor)
-      .search({ startFen: START, moves, depth: level.depth, multiPv: level.multiPv })
+    getInteractiveEngine(engine)
+      .search({ startFen: variant?.startFen ?? START, moves, depth: level.depth, multiPv: level.multiPv, maxMs: variant && VARIANT_MAX_THINK_MS })
       .then(async (res) => {
         if (!live || !res) return;
-        const uci = pickBotMove(res.lines, level, legalUcis(fen), Math.random);
+        const uci = pickBotMove(res.lines, level, view.ucis, Math.random);
         const wait = BOT_MIN_THINK_MS - (performance.now() - started);
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         if (live) setMoves((m) => [...m, uci]);
@@ -96,7 +156,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
       .finally(() => live && setThinking(false));
     return () => {
       live = false;
-      getInteractiveEngine(flavor).cancel();
+      getInteractiveEngine(engine).cancel();
     };
   }, [moves, resigned]);
 
@@ -114,7 +174,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const takeBack = () => {
     const lastYours = yourMoveIndexes[yourMoveIndexes.length - 1];
     if (lastYours === undefined) return;
-    getInteractiveEngine(flavor).cancel();
+    getInteractiveEngine(engine).cancel();
     setThinking(false);
     setMoves(moves.slice(0, lastYours));
     setPremoveReset((n) => n + 1);
@@ -185,15 +245,18 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             arrows={[]}
             inCheck={!!last && /[+#]$/.test(last.san)}
             plyKey={moves.length}
+            frogs={variant?.id === 'frogs'}
             movable={{
               // Stays yours while Stockfish thinks, so moves made then become premoves.
               color: result ? undefined : boardColor,
-              dests: yourTurn ? legalDests(fen) : new Map(),
+              dests: yourTurn ? view.dests : new Map(),
               premove: true,
               premoveReset,
-              isPromotion: (from, to) => isPromotion(fen, from, to),
+              isPromotion: view.isPromotion,
               onMove: (uci) => {
-                if (!resigned) setMoves((m) => appendUserMove(m, uci, you));
+                if (resigned) return;
+                if (!variant) setMoves((m) => appendUserMove(m, uci, you));
+                else if (yourTurn && view.ucis.includes(uci)) setMoves((m) => (m === moves ? [...m, uci] : m));
               },
             }}
           />
@@ -210,19 +273,22 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
                 {describeResult(result, you)} · {result.result.replace('1/2-1/2', '½–½')}
               </span>
               <div class="play-actions">
-                <button class="btn btn-primary" onClick={review}>
-                  Review this game
-                </button>
-                <button class="btn" onClick={onNewGame}>
+                {!variant && (
+                  <button class="btn btn-primary" onClick={review}>
+                    Review this game
+                  </button>
+                )}
+                <button class={`btn ${variant ? 'btn-primary' : ''}`} onClick={onNewGame}>
                   New game
                 </button>
               </div>
+              {variant && <span class="muted">Game review only covers normal chess.</span>}
             </>
           ) : (
             <>
               <span class="play-result">{thinking ? 'Stockfish is thinking…' : turn === you ? 'Your move' : 'Waiting…'}</span>
               <span class="muted">
-                You play {you === 'w' ? 'White' : 'Black'} · Level {level.level} ({level.name})
+                {variant && `${variant.name} · `}You play {you === 'w' ? 'White' : 'Black'} · Level {level.level} ({level.name})
               </span>
               {error && <p class="error">{error}</p>}
             </>
@@ -267,7 +333,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             </button>
           )}
         </div>
-        {!result && moves.length > 0 && (
+        {!result && !variant && moves.length > 0 && (
           <button class="btn btn-ghost play-review-now" onClick={review}>
             Review the game so far
           </button>

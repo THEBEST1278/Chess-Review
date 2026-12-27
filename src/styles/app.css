@@ -2180,12 +2180,41 @@ main {
 .friend-flip {
   padding: 2px 4px;
 }
-.variants-empty {
-  border-style: dashed;
-  padding: 40px 22px;
+.variant-list {
+  display: grid;
   gap: 10px;
+  margin-bottom: 12px;
 }
-.variants-empty h2 {
-  margin: 0;
-  font-size: 20px;
+.variant-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.variant-card.on {
+  border-color: rgba(226, 181, 90, 0.6);
+}
+.variant-card img {
+  flex: none;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--board-dark, #8195a8);
+}
+.variant-card span {
+  display: grid;
+  gap: 2px;
+}
+.variant-rules {
+  margin: 0 0 14px;
+  padding: 0 8px 0 26px;
+  text-align: left;
+  color: var(--text-2);
+  line-height: 1.55;
 }

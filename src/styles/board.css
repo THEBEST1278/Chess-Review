@@ -198,3 +198,11 @@
 .board cg-board square.current-premove {
   background-color: rgba(84, 128, 236, 0.5);
 }
+
+/* Frogs variant: frogs sit on the board as knights, with their own picture in every piece set. */
+.board.board-frogs .cg-wrap piece.knight.white {
+  background-image: url('/pieces/frog/wF.svg') !important;
+}
+.board.board-frogs .cg-wrap piece.knight.black {
+  background-image: url('/pieces/frog/bF.svg') !important;
+}

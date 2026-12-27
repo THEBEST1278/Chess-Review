@@ -21,7 +21,7 @@ export class InteractiveEngine {
     this.starting ??= (async () => {
       const e = new UciEngine(engineUrl(this.flavor));
       try {
-        await e.init({ MultiPV: 2, Hash: this.flavor.hashMB }, startTimeout(this.flavor));
+        await e.init({ ...this.flavor.options, MultiPV: 2, Hash: this.flavor.hashMB }, startTimeout(this.flavor));
       } catch (err) {
         e.terminate();
         throw err;

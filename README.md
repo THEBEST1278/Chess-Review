@@ -84,7 +84,11 @@ random legal move. All of these numbers are in **`src/config/play.ts`**.
 - **Play a friend in person.** Play → A friend: two players take turns on one device. The
   board can turn to face whoever is to move. Take-backs, agreed draws and resigning work,
   the game survives a refresh, and it can be reviewed afterwards.
-- **Variants.** Play → Variants is a reserved space (`Variants` in `src/ui/PlayHub.tsx`).
+- **Variants.** Play → Variants. **Frogs**: each side's knights are replaced by two frogs,
+  which jump to any empty square but never capture. The opponent is Fairy-Stockfish 14,
+  patched to know the frog (`vendor/fairy-ply/`), because normal Stockfish only knows normal
+  chess. Variants are listed in `src/config/variants.ts`; their rules are in
+  `src/lib/variantRules.ts`, checked against the engine by the tests.
 
 ## Tuning classifications
 
@@ -162,5 +166,5 @@ Maxime Chupin (GPLv3+), Fantasy/Spatial/Celtic by Maurizio Monge (MIT), Pixel by
 
 ## Licenses
 
-App code: GPL-3.0-or-later (it bundles Stockfish and chessground, both GPL-3.0).
+App code: GPL-3.0-or-later (it bundles Stockfish, Fairy-Stockfish and chessground, all GPL-3.0).
 Openings dataset: CC0. Fonts: Manrope and JetBrains Mono (OFL), bundled via Fontsource.

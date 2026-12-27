@@ -32,6 +32,9 @@ for (const f of flavors) {
 }
 copyFileSync(join(root, 'node_modules', 'stockfish', 'Copying.txt'), join(out, 'COPYING.txt'));
 
+// The variant engine lives in this repo (see vendor/fairy-ply/README.md).
+for (const ext of ['.js', '.wasm']) copyFileSync(join(root, 'vendor', 'fairy-ply', 'fairy-ply' + ext), join(out, 'fairy-ply' + ext));
+
 const manifest = flavors.map(({ base, ...f }) => ({ ...f, file: base + '.js' }));
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log('engine:', manifest.map((f) => f.id).join(', '));

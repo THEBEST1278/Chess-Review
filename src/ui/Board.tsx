@@ -1,6 +1,7 @@
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { DrawBrush, DrawShape } from '@lichess-org/chessground/draw';
+import { premove } from '@lichess-org/chessground/premove';
 import type { Key } from '@lichess-org/chessground/types';
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -41,7 +42,11 @@ interface Props {
   /** Changes on every navigation so the badge animation replays. */
   plyKey: number | string;
   movable?: Movable;
+  /** Draw knights as frogs, which can premove to any square and are promoted to with 'f'. */
+  frogs?: boolean;
 }
+
+const ALL_SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r) as Key));
 
 const brushes: Record<string, DrawBrush> = {
   green: { key: 'g', color: '#15781B', opacity: 1, lineWidth: 10 },
@@ -75,7 +80,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable }: Props) {
+export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -154,6 +159,14 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
       animation: { enabled: prefs.animation !== 'off', duration: ANIMATION_MS[prefs.animation] },
       highlight: { lastMove: prefs.highlightLastMove, check: true },
     });
+    // Chessground works out premoves itself, but would give a frog a knight's.
+    // Only while waiting: it would draw these on our own turn too.
+    cg.state.premovable.customDests = undefined;
+    if (frogs && turn !== movable?.color) {
+      const dests = new Map<Key, Key[]>();
+      dests.get = (key) => (cg.state.pieces.get(key)?.role === 'knight' ? ALL_SQUARES.filter((s) => s !== key) : premove(cg.state, key));
+      cg.state.premovable.customDests = dests;
+    }
     cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
     // Our turn again: fire the queued premove (chessground drops it if it is no longer legal).
     if (!premoveOn) cg.cancelPremove();
@@ -184,7 +197,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
   const tint = classification ? withAlpha(CLASS_COLORS[classification], 0.42) : 'rgba(255, 214, 102, 0.35)';
 
   return (
-    <div class={`board ${movable?.color ? 'board-movable' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
+    <div class={`board ${movable?.color ? 'board-movable' : ''} ${frogs ? 'board-frogs' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
       <div ref={el} class="board-cg" />
       {pos && classification && prefs.badges && (
         <div
@@ -199,7 +212,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
         <div class="promo-backdrop" onClick={() => choosePromotion(null)}>
           <div class="promo cg-wrap" role="dialog" aria-label="Promote to" onClick={(e) => e.stopPropagation()}>
             {PROMOTION_PIECES.map(([letter, role]) => (
-              <button key={letter} type="button" class="promo-btn" onClick={() => choosePromotion(letter)} aria-label={`Promote to ${role}`}>
+              <button key={letter} type="button" class="promo-btn" onClick={() => choosePromotion(frogs && letter === 'n' ? 'f' : letter)} aria-label={`Promote to ${frogs && letter === 'n' ? 'frog' : role}`}>
                 {/* chessground's <piece> element, so its piece-set CSS draws the icon */}
                 {h('piece', { class: `${role} ${pending.color}` })}
               </button>

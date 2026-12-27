@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { VARIANTS, variantById } from '../config/variants';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import type { FriendGame } from './Friend';
@@ -22,6 +23,9 @@ export interface PlayHubProps {
   savedFriendGame: FriendGame | null;
   onPlayFriend: (white: string, black: string, autoFlip: boolean) => void;
   onResumeFriend: () => void;
+  savedVariantGame: SavedGame | null;
+  onPlayVariant: (variant: string, color: Color, level: number) => void;
+  onResumeVariant: () => void;
 }
 
 function FriendSetup({ savedFriendGame: saved, onPlayFriend, onResumeFriend }: PlayHubProps) {
@@ -83,14 +87,34 @@ function FriendSetup({ savedFriendGame: saved, onPlayFriend, onResumeFriend }: P
   );
 }
 
-/** Reserved space: variants to play against Stockfish go here once they are chosen. */
-function Variants() {
+/** Pick a variant (when there is more than one), read its rules, and play it. */
+function Variants({ savedVariantGame: saved, onPlayVariant, onResumeVariant }: PlayHubProps) {
+  const [id, setId] = useState(() => saved?.variant ?? VARIANTS[0].id);
+  const variant = variantById(id) ?? VARIANTS[0];
   return (
-    <div class="play-setup variants-empty">
-      <span class="setup-label">Coming soon</span>
-      <h2>Chess variants vs Stockfish</h2>
-      <p class="muted setup-blurb">New ways to play against Stockfish will show up here.</p>
-    </div>
+    <>
+      <div class="variant-list" role="radiogroup" aria-label="Variant">
+        {VARIANTS.map((v) => (
+          <button key={v.id} type="button" role="radio" aria-checked={v === variant} class={`variant-card ${v === variant ? 'on' : ''}`} onClick={() => setId(v.id)}>
+            <img src={`pieces/${v.icon}.svg`} alt="" width="46" height="46" />
+            <span>
+              <strong>{v.name}</strong>
+              <span class="muted">{v.tagline}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <ul class="variant-rules">
+        {variant.rules.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      <PlaySetup
+        saved={saved?.variant === variant.id ? saved : null}
+        onStart={(color, level) => onPlayVariant(variant.id, color, level)}
+        onResume={onResumeVariant}
+      />
+    </>
   );
 }
 
@@ -106,7 +130,7 @@ export function PlayHub(props: PlayHubProps) {
       </div>
       {props.mode === 'stockfish' && <PlaySetup saved={props.savedGame} onStart={props.onPlay} onResume={props.onResume} />}
       {props.mode === 'friend' && <FriendSetup {...props} />}
-      {props.mode === 'variants' && <Variants />}
+      {props.mode === 'variants' && <Variants {...props} />}
     </>
   );
 }

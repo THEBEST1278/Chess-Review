@@ -28,7 +28,7 @@ export function PlaySetup({ saved, onStart, onResume }: Props) {
       {saved && (
         <div class="resume">
           <span>
-            Unfinished game vs <strong>Level {saved.level}</strong> · {Math.ceil(saved.moves.length / 2)} move{saved.moves.length > 2 ? 's' : ''}
+            Unfinished game vs <strong>Level {saved.level}</strong> · {Math.ceil(saved.moves.length / 2)} move{Math.ceil(saved.moves.length / 2) > 1 ? 's' : ''}
           </span>
           <button class="btn btn-primary" onClick={onResume}>
             Resume

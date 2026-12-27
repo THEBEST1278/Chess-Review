@@ -9,6 +9,8 @@ export interface AnalysisJob {
   depth: number;
   /** Lines to report; defaults to the MultiPV the engine was started with. */
   multiPv?: number;
+  /** Also stop after this long. */
+  maxMs?: number;
 }
 
 export interface LoadProgress {
@@ -149,7 +151,7 @@ export class UciEngine {
         },
       );
       this.send(`position fen ${job.startFen}${job.moves.length ? ' moves ' + job.moves.join(' ') : ''}`);
-      this.send(`go depth ${job.depth}`);
+      this.send(`go depth ${job.depth}${job.maxMs ? ` movetime ${job.maxMs}` : ''}`);
       const best = parseBestMove(await done);
       const lines = collector.lines();
       // Keep the engine's bestmove first even in the rare case its MultiPV order disagrees.

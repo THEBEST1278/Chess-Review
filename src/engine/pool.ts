@@ -10,6 +10,8 @@ export interface EngineFlavor {
   /** Upper bound on parallel workers (the full network needs ~100 MB of memory per worker). */
   maxWorkers: number;
   hashMB: number;
+  /** Extra UCI options sent at startup. */
+  options?: Record<string, string>;
 }
 
 /** Always shipped; matches what scripts/copy-engine.mjs copies. */
@@ -21,6 +23,17 @@ export const LITE_ENGINE: EngineFlavor = {
   maxWorkers: 4,
   hashMB: 32,
 };
+
+/** Fairy-Stockfish, set up for one of Ply's variants. */
+export const variantEngine = (variantId: string): EngineFlavor => ({
+  id: `fairy-${variantId}`,
+  label: 'Fairy-Stockfish 14',
+  file: 'fairy-ply.js',
+  sizeMB: 1,
+  maxWorkers: 1,
+  hashMB: 32,
+  options: { UCI_Variant: variantId },
+});
 
 /** Engine builds bundled with this deployment (engine/manifest.json, written at build time). */
 export async function loadEngineFlavors(): Promise<EngineFlavor[]> {

@@ -11,29 +11,24 @@ import {
   playerColor,
   type ChessComGame,
 } from '../lib/chesscom';
-import { replay } from '../lib/explore';
 import { gameFingerprint, parseGame } from '../lib/pgn';
-import { detectResult } from '../lib/play';
 import { load, save } from '../lib/storage';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { Friend, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
 import { Home, type Filters, type HomeTab, type ListState } from './Home';
-import { Play, SAVED_GAME_KEY, type SavedGame } from './Play';
+import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
 import type { PlayMode } from './PlayHub';
 import { Review, type GameSource } from './Review';
 
-const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-
-/** The saved bot game, if it is still in progress (and not corrupt). */
-function unfinishedGame(): SavedGame | null {
-  const g = load<SavedGame | null>(SAVED_GAME_KEY, null);
-  try {
-    if (!g || g.resigned || !Array.isArray(g.moves) || !g.moves.length) return null;
-    return detectResult(replay(START_FEN, g.moves)) ? null : g;
-  } catch {
-    return null;
-  }
+/** The saved game against the engine, if it is still in progress. */
+function unfinishedGame(key: string): SavedGame | null {
+  const g = load<SavedGame | null>(key, null);
+  return isUnfinished(g) ? g : null;
 }
+
+/** The game a '#play' or '#variant' address should resume. */
+const gameForHash = () =>
+  location.hash === '#play' ? unfinishedGame(SAVED_GAME_KEY) : location.hash === '#variant' ? unfinishedGame(SAVED_VARIANT_KEY) : null;
 
 const EMPTY_LIST: ListState = { username: '', archives: [], loaded: 0, games: [], variants: 0, loading: false, error: null };
 
@@ -70,10 +65,10 @@ function sourceFromPgn(pgn: string, rememberedUser: string): GameSource {
 export function App() {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [filters, setFilters] = useState<Filters>({ time: 'all', result: 'all' });
-  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend)$/.test(location.hash) ? 'play' : 'chesscom'));
-  const [playMode, setPlayMode] = useState<PlayMode>(() => (location.hash === '#friend' ? 'friend' : 'stockfish'));
+  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend|variant)$/.test(location.hash) ? 'play' : 'chesscom'));
+  const [playMode, setPlayMode] = useState<PlayMode>(() => (location.hash === '#friend' ? 'friend' : location.hash === '#variant' ? 'variants' : 'stockfish'));
   const [source, setSource] = useState<GameSource | null>(null);
-  const [play, setPlay] = useState<SavedGame | null>(() => (location.hash === '#play' ? unfinishedGame() : null));
+  const [play, setPlay] = useState<SavedGame | null>(gameForHash);
   const [friend, setFriend] = useState<FriendGame | null>(() => (location.hash === '#friend' ? unfinishedFriendGame() : null));
   const [preset, setPreset] = useState<AnalysisPreset>(() => {
     const p = load<string>('preset', 'standard');
@@ -102,11 +97,11 @@ export function App() {
   useEffect(() => {
     const onPop = () => {
       if (location.hash !== '#review') setSource(null);
-      if (location.hash !== '#play') setPlay(null);
+      if (!/^#(play|variant)$/.test(location.hash)) setPlay(null);
       if (location.hash !== '#friend') setFriend(null);
     };
     window.addEventListener('popstate', onPop);
-    const stale = location.hash === '#review' || (location.hash === '#play' && !play) || (location.hash === '#friend' && !friend);
+    const stale = location.hash === '#review' || (/^#(play|variant)$/.test(location.hash) && !play) || (location.hash === '#friend' && !friend);
     if (stale) history.replaceState(null, '', location.pathname + location.search);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -176,7 +171,7 @@ export function App() {
   };
 
   const back = () => {
-    if (/^#(review|play|friend)$/.test(location.hash)) history.back();
+    if (/^#(review|play|friend|variant)$/.test(location.hash)) history.back();
     else {
       setSource(null);
       setPlay(null);
@@ -185,10 +180,10 @@ export function App() {
   };
 
   const startPlay = (g: SavedGame) => {
-    save(SAVED_GAME_KEY, g);
+    save(g.variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, g);
     setTab('play'); // so Back from the game (or its review) lands on the Play tab
     setPlay(g);
-    history.pushState(null, '', '#play');
+    history.pushState(null, '', g.variant ? '#variant' : '#play');
     window.scrollTo(0, 0);
   };
 
@@ -271,10 +266,16 @@ export function App() {
             playHub={{
               mode: playMode,
               onMode: setPlayMode,
-              savedGame: tab === 'play' && playMode === 'stockfish' ? unfinishedGame() : null,
+              savedGame: tab === 'play' && playMode === 'stockfish' ? unfinishedGame(SAVED_GAME_KEY) : null,
               onPlay: (color, level) => startPlay({ color, level, moves: [], resigned: false, startedAt: Date.now() }),
               onResume: () => {
-                const g = unfinishedGame();
+                const g = unfinishedGame(SAVED_GAME_KEY);
+                if (g) startPlay(g);
+              },
+              savedVariantGame: tab === 'play' && playMode === 'variants' ? unfinishedGame(SAVED_VARIANT_KEY) : null,
+              onPlayVariant: (variant, color, level) => startPlay({ variant, color, level, moves: [], resigned: false, startedAt: Date.now() }),
+              onResumeVariant: () => {
+                const g = unfinishedGame(SAVED_VARIANT_KEY);
                 if (g) startPlay(g);
               },
               savedFriendGame: tab === 'play' && playMode === 'friend' ? unfinishedFriendGame() : null,
@@ -291,7 +292,7 @@ export function App() {
       {settingsOpen && <BoardSettings onClose={() => setSettingsOpen(false)} />}
 
       <footer class="footer muted">
-        Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> (GPL-3.0) · Openings:{' '}
+        Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> and <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">Fairy-Stockfish</a> (GPL-3.0) · Openings:{' '}
         <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Games: Chess.com public API
       </footer>
     </div>
