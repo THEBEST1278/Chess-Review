@@ -226,3 +226,8 @@
   60% { transform: scale(1.2); opacity: 1; }
   100% { transform: scale(1.5); opacity: 0; }
 }
+
+/* Fog of War. An inset shadow, so move dots and highlights still draw on top of it. */
+.board cg-board square.fog {
+  box-shadow: inset 0 0 0 100px rgba(24, 28, 35, 0.86);
+}

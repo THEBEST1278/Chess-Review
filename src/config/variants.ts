@@ -1,19 +1,23 @@
+import type { Rules } from '../lib/variantRules';
+
 /** Chess variants playable against the engine (Play → Variants). */
-export interface Variant {
+export interface Variant extends Rules {
   id: string;
   name: string;
   tagline: string;
   /** Short rules, one per line. */
-  rules: string[];
+  howTo: string[];
   startFen: string;
   /** Image in public/pieces, without the extension. */
   icon: string;
-  /** The piece in the knight's place: a real knight or a frog. */
-  knight: 'n' | 'f';
   /** 'stockfish' if every position is normal chess, 'fairy' if it needs the patched engine. */
   engine: 'stockfish' | 'fairy';
-  /** Moved pieces may explode; no take-backs, or bad luck could be undone. */
+  /** Moved pieces may explode. */
   roulette?: boolean;
+  /** Both sides only see the squares their pieces reach. */
+  fog?: boolean;
+  /** Where taking a move back would undo bad luck or give free information. */
+  noTakeBack?: boolean;
 }
 
 export const ROULETTE = {
@@ -27,7 +31,7 @@ export const FROGS: Variant = {
   id: 'frogs',
   name: 'Frogs',
   tagline: 'Knights are gone. Each side gets two frogs.',
-  rules: [
+  howTo: [
     'A frog can jump to any empty square on the board.',
     'A frog can’t capture anything, so it never gives check.',
     'Frogs can be captured, and they can jump in to block a check.',
@@ -43,7 +47,7 @@ export const RUSSIAN_ROULETTE: Variant = {
   id: 'roulette',
   name: 'Russian Roulette',
   tagline: 'Every piece you move might explode.',
-  rules: [
+  howTo: [
     'Each time a piece moves, there’s a 1 in 6 chance it explodes and is gone. This goes for Stockfish too.',
     'The move still counts: if the piece captured something first, that’s gone as well.',
     `Each side can lose at most ${ROULETTE.maxPerSide} pieces to explosions per game.`,
@@ -55,9 +59,34 @@ export const RUSSIAN_ROULETTE: Variant = {
   knight: 'n',
   engine: 'stockfish',
   roulette: true,
+  noTakeBack: true,
 };
 
-export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE];
+export const FOG_OF_WAR: Variant = {
+  id: 'fog',
+  name: 'Fog of War',
+  tagline: 'You only see what your pieces can reach.',
+  howTo: [
+    'You see your own pieces, every square they can move to, and the squares your pawns attack. The rest is fog.',
+    'There’s no check or checkmate, and no warning. Capture the enemy king to win.',
+    'You can move into danger without knowing, and castling out of or through an attack is allowed.',
+    'If a pawn can’t move forward, something in the fog is blocking it.',
+    'Stockfish plays in the same fog: it only knows what its own pieces have seen, and guesses the rest.',
+    'No take-backs.',
+  ],
+  startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+  icon: 'fog/icon',
+  knight: 'n',
+  kingCapture: true,
+  engine: 'fairy',
+  fog: true,
+  noTakeBack: true,
+};
+
+/** In the fog, stronger levels think about several guesses of the hidden board and go with the majority. */
+export const fogGuesses = (level: number) => (level >= 7 ? 5 : level >= 4 ? 3 : 1);
+
+export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE, FOG_OF_WAR];
 
 export const variantById = (id: string | undefined): Variant | undefined => VARIANTS.find((v) => v.id === id);
 

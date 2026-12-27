@@ -233,10 +233,10 @@ index 8618bb8..d7efcc1 100644
    o["EvalFile"]              << Option(EvalFileDefaultName, on_eval_file);
  #else
 diff --git a/src/variant.cpp b/src/variant.cpp
-index ccec15d..19b0acb 100644
+index ccec15d..7934254 100644
 --- a/src/variant.cpp
 +++ b/src/variant.cpp
-@@ -207,6 +207,15 @@ namespace {
+@@ -207,6 +207,26 @@ namespace {
          v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, CUSTOM_PIECES};
          return v;
      }
@@ -249,14 +249,26 @@ index ccec15d..19b0acb 100644
 +        v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, CUSTOM_PIECES};
 +        return v;
 +    }
++    // Ply: Fog of War. No check or mate: capture the king to win. (The app hides what the
++    // engine may not see; the engine itself just plays king capture chess.)
++    Variant* fog_variant() {
++        Variant* v = chess_variant_base()->init();
++        v->remove_piece(KING);
++        v->add_piece(COMMONER, 'k');
++        v->castlingKingPiece = COMMONER;
++        v->extinctionValue = -VALUE_MATE;
++        v->extinctionPieceTypes = {COMMONER};
++        return v;
++    }
      // Grasshopper chess
      // https://en.wikipedia.org/wiki/Grasshopper_chess
      Variant* grasshopper_variant() {
-@@ -1367,6 +1376,7 @@ namespace {
+@@ -1367,6 +1387,8 @@ namespace {
  void VariantMap::init() {
      // Add to UCI_Variant option
      add("chess", chess_variant());
 +    add("frogs", frogs_variant());
++    add("fog", fog_variant());
      add("normal", chess_variant());
      add("fischerandom", chess960_variant());
      add("nocastle", nocastle_variant());

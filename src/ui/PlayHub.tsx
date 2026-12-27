@@ -105,7 +105,7 @@ function Variants({ savedVariantGame: saved, onPlayVariant, onResumeVariant }: P
         ))}
       </div>
       <ul class="variant-rules">
-        {variant.rules.map((r) => (
+        {variant.howTo.map((r) => (
           <li key={r}>{r}</li>
         ))}
       </ul>

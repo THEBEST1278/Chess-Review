@@ -1,10 +1,28 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FROGS } from '../src/config/variants';
-import { applyMove, legalMoves, moveUci, parseFen, pullTrigger, replayVariant, toFen, type Position } from '../src/lib/variantRules';
+import { seededRng } from '../src/lib/botpick';
+import { FOG_OF_WAR, FROGS } from '../src/config/variants';
+import { foggedSan, foggedView, guessPosition, visibleSquares, vote } from '../src/lib/fog';
+import {
+  applyMove,
+  legalMoves,
+  moveUci,
+  parseFen as parse,
+  pseudoMoves,
+  pullTrigger,
+  replayVariant as replay,
+  squareName,
+  toFen,
+  type Position,
+  type Rules,
+} from '../src/lib/variantRules';
 
 const START = FROGS.startFen;
 const NORMAL = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+const N: Rules = { knight: 'n' };
+const parseFen = (fen: string, rules: Rules = FROGS) => parse(fen, rules);
+const replayVariant = (fen: string, moves: string[], rules: Rules = FROGS) => replay(fen, moves, rules);
 
 function perft(p: Position, depth: number): number {
   const moves = legalMoves(p);
@@ -58,7 +76,7 @@ describe('games', () => {
 });
 
 describe('russian roulette', () => {
-  const play = (moves: string[], fen = NORMAL) => replayVariant(fen, moves, 'n');
+  const play = (moves: string[], fen = NORMAL) => replayVariant(fen, moves, N);
   const always = () => 0;
   const never = () => 0.99;
 
@@ -106,6 +124,67 @@ describe('russian roulette', () => {
   });
 });
 
+describe('fog of war', () => {
+  const names = (set: Iterable<number>) => [...set].map(squareName).sort();
+  const play = (moves: string[], fen = NORMAL) => replayVariant(fen, moves, FOG_OF_WAR);
+
+  it('shows own squares, reachable squares and pawn attacks only', () => {
+    const seen = names(visibleSquares(parseFen(NORMAL, FOG_OF_WAR), 'w'));
+    expect(seen).toHaveLength(32);
+    expect(seen.every((s) => Number(s[1]) <= 4)).toBe(true);
+    const fog = foggedView(play(['e2e4', 'd7d5']).position, 'w');
+    expect(toFen(fog.position).split(' ')[0]).toBe('8/8/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR'); // sees d5, not d8
+  });
+  it('hides a piece blocking a pawn', () => {
+    const fog = foggedView(play(['e2e4', 'e7e5']).position, 'w');
+    expect(names(fog.hidden)).toContain('e5');
+  });
+  it('shows a pawn that can be taken en passant', () => {
+    expect(names(visibleSquares(play(['e2e4', 'a7a6', 'e4e5', 'd7d5']).position, 'w'))).toEqual(expect.arrayContaining(['d5', 'd6']));
+  });
+  it('has no check: the king can be left hanging, castle through attacks, and be captured', () => {
+    const g = play(['e2e4', 'f7f6', 'd1h5', 'a7a6', 'h5e8']);
+    expect(g.plies[2].san).toBe('Qh5');
+    expect(g.result).toEqual({ result: '1-0', winner: 'w', reason: 'king-capture' });
+    expect(g.legal).toEqual([]);
+    expect(legalMoves(parseFen('4k3/8/8/8/8/8/4r3/R3K2R w KQ - 0 1', FOG_OF_WAR)).map(moveUci)).toEqual(expect.arrayContaining(['e1g1', 'e1c1']));
+  });
+  it('masks enemy moves in the move list', () => {
+    const g = play(['e2e4', 'd7d5', 'b1c3', 'd5e4', 'a2a3', 'g8f6']);
+    expect(g.plies.map((p) => foggedSan(p, 'w', FOG_OF_WAR))).toEqual(['e4', 'd5', 'Nc3', 'xe4', 'a3', '?']);
+    expect(foggedSan(play(['e2e4', 'd7d5', 'h2h3', 'd5e4']).plies[3], 'w', FOG_OF_WAR)).toBe('?xe4');
+  });
+
+  // Play random games and check every guess against what the side can really see.
+  it('gives the engine a board that only matches what it has seen', () => {
+    const rng = seededRng(7);
+    for (let game = 0; game < 12; game++) {
+      const moves: string[] = [];
+      let g = play([]);
+      for (let i = 0; i < 60 && !g.result; i++) {
+        const me = g.position.turn;
+        const guess = guessPosition(NORMAL, g.plies, me, FOG_OF_WAR, rng);
+        for (const s of visibleSquares(g.position, me)) expect(guess.board[s]).toEqual(g.position.board[s]);
+        expect(pseudoMoves(guess).map(moveUci).sort()).toEqual(g.legal.map(moveUci).sort());
+        expect(guess.board.filter((x) => x?.type === 'k' && x.color !== me)).toHaveLength(1);
+        expect(guess.board.filter((x) => x?.type === 'p').every((_, k) => k < 16)).toBe(true);
+        moves.push(moveUci(g.legal[Math.floor(rng() * g.legal.length)]));
+        g = play(moves);
+      }
+    }
+  });
+  it('does not tell the engine about moves it could not see', () => {
+    // White's hidden knight and bishop moves must leave black's guess unchanged.
+    const a = guessPosition(NORMAL, play(['g1f3']).plies, 'b', FOG_OF_WAR, () => 0);
+    const b = guessPosition(NORMAL, play(['b1c3']).plies, 'b', FOG_OF_WAR, () => 0);
+    expect(toFen(a)).toBe(toFen(b));
+  });
+  it('takes the majority vote', () => {
+    expect(vote(['a2a3', 'e2e4', 'e2e4'])).toBe('e2e4');
+    expect(vote(['a2a3', 'e2e4'])).toBe('a2a3');
+  });
+});
+
 describe('agrees with the engine', () => {
   const out: string[] = [];
   let run: (cmd: string) => void;
@@ -123,16 +202,19 @@ describe('agrees with the engine', () => {
   });
 
   it.each([
-    [START, 3],
-    ['r3k2r/pp2fppp/8/2ppP3/1b1P4/2F5/PP3PPP/R3K2R w KQkq d6 0 10', 3],
-    ['r3k3/1P4Pf/8/8/2pP4/8/4F3/R3K2R b KQq d3 0 1', 3],
-    ['4k3/4r3/8/q6b/8/8/3FF3/3QK3 w - - 0 1', 3],
-  ])('%s', (fen, depth) => {
+    [FROGS, START, 3],
+    [FROGS, 'r3k2r/pp2fppp/8/2ppP3/1b1P4/2F5/PP3PPP/R3K2R w KQkq d6 0 10', 3],
+    [FROGS, 'r3k3/1P4Pf/8/8/2pP4/8/4F3/R3K2R b KQq d3 0 1', 3],
+    [FROGS, '4k3/4r3/8/q6b/8/8/3FF3/3QK3 w - - 0 1', 3],
+    [FOG_OF_WAR, NORMAL, 3],
+    [FOG_OF_WAR, '4k3/8/8/8/8/8/4r3/R3K2R w KQ - 0 1', 1],
+    [FOG_OF_WAR, 'r3k2r/pp2nppp/8/2ppP3/1b1P4/2N5/PP3PPP/R3K2R w KQkq d6 0 10', 2],
+  ])('$id %s', (variant, fen, depth) => {
     out.length = 0;
-    run('setoption name UCI_Variant value frogs');
+    run(`setoption name UCI_Variant value ${variant.id}`);
     run(`position fen ${fen}`);
     run(`go perft ${depth}`);
     const nodes = Number(out.join('\n').match(/Nodes searched: (\d+)/)?.[1]);
-    expect(perft(parseFen(fen), depth)).toBe(nodes);
+    expect(perft(parseFen(fen, variant), depth)).toBe(nodes);
   });
 });

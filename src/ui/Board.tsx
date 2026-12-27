@@ -33,7 +33,8 @@ export interface Movable {
 interface Props {
   fen: string;
   orientation: 'white' | 'black';
-  lastMove?: [string, string];
+  /** Highlighted squares: from and to (fewer if one is in the fog). */
+  lastMove?: string[];
   /** Tints the last-move squares and colors the badge. */
   classification?: Classification;
   arrows: Arrow[];
@@ -44,6 +45,8 @@ interface Props {
   movable?: Movable;
   /** Draw knights as frogs, which can premove to any square and are promoted to with 'f'. */
   frogs?: boolean;
+  /** Squares covered in fog. */
+  fog?: string[];
   /** Square to show an explosion on. */
   explosion?: string;
 }
@@ -82,7 +85,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false, explosion }: Props) {
+export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false, fog, explosion }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -159,7 +162,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
       movable: { color: movable?.color, dests: (movable?.dests ?? new Map()) as Map<Key, Key[]>, showDests: prefs.legalMoves },
       premovable: { enabled: premoveOn, showDests: prefs.legalMoves },
       animation: { enabled: prefs.animation !== 'off', duration: ANIMATION_MS[prefs.animation] },
-      highlight: { lastMove: prefs.highlightLastMove, check: true },
+      highlight: { lastMove: prefs.highlightLastMove, check: true, custom: new Map(fog?.map((s) => [s as Key, 'fog'])) },
     });
     // Chessground works out premoves itself, but would give a frog a knight's.
     // Only while waiting: it would draw these on our own turn too.
@@ -173,7 +176,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
     // Our turn again: fire the queued premove (chessground drops it if it is no longer legal).
     if (!premoveOn) cg.cancelPremove();
     else if (turn === movable?.color) cg.playPremove();
-  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn]);
+  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn, fog?.join()]);
 
   const choosePromotion = (piece: string | null) => {
     const p = pending;

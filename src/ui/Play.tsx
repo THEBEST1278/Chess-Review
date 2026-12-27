@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BOT_MIN_THINK_MS, botLevel } from '../config/play';
 import { getInteractiveEngine } from '../engine/interactive';
 import { variantEngine, type EngineFlavor } from '../engine/pool';
-import { ROULETTE, VARIANT_MAX_THINK_MS, variantById, type Variant } from '../config/variants';
+import { fogGuesses, ROULETTE, VARIANT_MAX_THINK_MS, variantById, type Variant } from '../config/variants';
 import { pickBotMove } from '../lib/botpick';
+import { foggedSan, foggedView, guessPosition, vote } from '../lib/fog';
 import { isPromotion, legalDests, legalUcis, replay } from '../lib/explore';
 import { appendUserMove, botName, buildPlayPgn, describeResult, detectResult, resignation, type PlayResult } from '../lib/play';
 import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
@@ -90,7 +91,7 @@ function viewGame(moves: string[], variant: Variant | undefined): GameView {
       isPromotion: (from, to) => isPromotion(fen, from, to),
     };
   }
-  const game = replayVariant(variant.startFen, moves, variant.knight);
+  const game = replayVariant(variant.startFen, moves, variant);
   const dests = new Map<string, string[]>();
   for (const m of game.legal) {
     const from = squareName(m.from);
@@ -147,6 +148,12 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   }, [moves]);
   const result = resigned ? resignation(you) : view.result;
   const last = plies[plies.length - 1];
+  // Your side of the fog; it lifts when the game is over.
+  const fogged = useMemo(() => (variant?.fog && variantGame && !result ? foggedView(variantGame.position, you) : null), [view, !!result]);
+  const hidden = fogged && [...fogged.hidden].map(squareName);
+  const shownPlies = useMemo(() => (fogged ? plies.map((p) => ({ ...p, san: foggedSan(p, you, variant!) })) : plies), [fogged, plies]);
+  // Where Stockfish took a piece is no secret, even in the fog.
+  const lastMove = last && [last.from, last.to].filter((s) => !hidden?.includes(s) || (s === last.to && !!last.captured));
 
   useEffect(() => {
     save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned } satisfies SavedGame);
@@ -162,17 +169,28 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     const started = performance.now();
     setThinking(true);
     setError(null);
-    getInteractiveEngine(engine)
-      .search({
-        startFen: variantGame?.since.fen ?? START,
-        moves: variantGame?.since.moves ?? moves,
-        depth: level.depth,
-        multiPv: level.multiPv,
-        maxMs: variant?.engine === 'fairy' ? VARIANT_MAX_THINK_MS : undefined,
-      })
-      .then(async (res) => {
-        if (!live || !res) return;
-        const uci = fire(pickBotMove(res.lines, level, view.ucis, Math.random));
+    const guesses = variant?.fog ? fogGuesses(level.level) : 1;
+    const choose = async (): Promise<string | null> => {
+      const picks: string[] = [];
+      for (let i = 0; i < guesses; i++) {
+        // In the fog Stockfish gets a guess made from what its own pieces have seen, never the real board.
+        const guess = variant?.fog && toFen(guessPosition(variant.startFen, plies, turn, variant, Math.random));
+        const res = await getInteractiveEngine(engine).search({
+          startFen: guess || (variantGame?.since.fen ?? START),
+          moves: guess ? [] : (variantGame?.since.moves ?? moves),
+          depth: level.depth,
+          multiPv: level.multiPv,
+          maxMs: variant?.engine === 'fairy' ? VARIANT_MAX_THINK_MS / guesses : undefined,
+        });
+        if (!live || !res) return null;
+        picks.push(pickBotMove(res.lines, level, view.ucis, Math.random));
+      }
+      return vote(picks);
+    };
+    choose()
+      .then(async (move) => {
+        if (!live || !move) return;
+        const uci = fire(move);
         const wait = (variantGame?.landed ? FUSE_MS + BANG_MS : BOT_MIN_THINK_MS) - (performance.now() - started);
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         if (live) setMoves((m) => [...m, uci]);
@@ -276,9 +294,10 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         <div class="board-row">
           <Board
             // Until the bang it is never your turn, so premoves still queue.
-            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fen}
+            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fogged ? boardFen(fogged.position) : fen}
             orientation={orientation}
-            lastMove={last ? [last.from, last.to] : undefined}
+            lastMove={lastMove}
+            fog={hidden ?? undefined}
             arrows={[]}
             inCheck={!landed && !!last && /[+#]$/.test(last.san)}
             plyKey={moves.length}
@@ -338,12 +357,12 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         </div>
 
         <div class="card moves-card">
-          <MoveList plies={plies} moves={[]} current={plies.length} onSelect={() => undefined} badges={false} />
+          <MoveList plies={shownPlies} moves={[]} current={plies.length} onSelect={() => undefined} badges={false} />
           {!plies.length && <p class="muted play-empty">{you === 'w' ? 'You move first. Good luck!' : 'Stockfish moves first…'}</p>}
         </div>
 
         <div class="play-buttons">
-          {!variant?.roulette && (
+          {!variant?.noTakeBack && (
             <button class="btn" onClick={takeBack} disabled={!canTakeBack} title="Undo your last move and Stockfish's reply">
               Take back
             </button>

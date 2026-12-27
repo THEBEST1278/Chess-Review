@@ -23,7 +23,7 @@ export function appendUserMove(moves: string[], uci: string, userColor: Color, s
   return legalUcis(chess.fen()).includes(uci) ? [...moves, uci] : moves;
 }
 
-export type ResultReason = 'checkmate' | 'stalemate' | 'repetition' | 'insufficient' | 'fifty-move' | 'resignation' | 'agreement';
+export type ResultReason = 'checkmate' | 'stalemate' | 'repetition' | 'insufficient' | 'fifty-move' | 'resignation' | 'agreement' | 'king-capture';
 
 export interface PlayResult {
   result: '1-0' | '0-1' | '1/2-1/2';
@@ -66,7 +66,7 @@ const DRAW_TEXT: Record<string, string> = {
 export function describeResult(r: PlayResult, userColor: Color): string {
   if (r.reason === 'resignation') return 'You resigned';
   if (r.winner === null) return DRAW_TEXT[r.reason] ?? 'Draw';
-  return `${r.winner === userColor ? 'You' : 'Stockfish'} won by ${r.reason}`;
+  return `${r.winner === userColor ? 'You' : 'Stockfish'} won by ${r.reason === 'king-capture' ? 'capturing the king' : r.reason}`;
 }
 
 /** The same for two named players: "Ana won by checkmate", "Ben resigned", "Draw by agreement". */

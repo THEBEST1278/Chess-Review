@@ -10,6 +10,14 @@ import type { PlayResult } from './play';
 import type { Ply } from './pgn';
 import type { Color } from './types';
 
+/** How a variant differs from normal chess. */
+export interface Rules {
+  /** What stands in the knight's place, for promotions. */
+  knight: 'n' | 'f';
+  /** No check or mate: the king may be left hanging, and capturing it wins. */
+  kingCapture?: boolean;
+}
+
 type Piece = { type: string; color: Color };
 
 export interface Position {
@@ -21,8 +29,7 @@ export interface Position {
   ep: number | null;
   halfmove: number;
   fullmove: number;
-  /** What stands in the knight's place, for promotions. */
-  knight: 'n' | 'f';
+  rules: Rules;
 }
 
 export interface VariantMove {
@@ -43,10 +50,10 @@ const STEPS: Record<string, number[][]> = { n: KNIGHT, k: ALL };
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 const at = (file: number, rank: number) => (file < 0 || file > 7 || rank < 0 || rank > 7 ? -1 : rank * 8 + file);
 export const squareName = (s: number) => 'abcdefgh'[s % 8] + (Math.floor(s / 8) + 1);
-const squareIndex = (name: string) => at(name.charCodeAt(0) - 97, Number(name[1]) - 1);
+export const squareIndex = (name: string) => at(name.charCodeAt(0) - 97, Number(name[1]) - 1);
 export const moveUci = (m: VariantMove) => squareName(m.from) + squareName(m.to) + (m.promotion ?? '');
 
-export function parseFen(fen: string, knight: 'n' | 'f' = 'f'): Position {
+export function parseFen(fen: string, rules: Rules): Position {
   const [placement, turn, castling, ep, half, full] = fen.split(' ');
   const board: (Piece | null)[] = Array(64).fill(null);
   placement.split('/').forEach((row, i) => {
@@ -63,7 +70,7 @@ export function parseFen(fen: string, knight: 'n' | 'f' = 'f'): Position {
     ep: !ep || ep === '-' ? null : squareIndex(ep),
     halfmove: Number(half) || 0,
     fullmove: Number(full) || 1,
-    knight,
+    rules,
   };
 }
 
@@ -107,12 +114,17 @@ function attacked(board: Position['board'], square: number, by: Color): boolean 
   return false;
 }
 
+const kingOf = (p: Position, color: Color) => p.board.findIndex((x) => x?.type === 'k' && x.color === color);
+
+/** Always false when kings can be captured: then there is no such thing as check. */
 export function inCheck(p: Position, color: Color = p.turn): boolean {
-  const king = p.board.findIndex((x) => x?.type === 'k' && x.color === color);
+  if (p.rules.kingCapture) return false;
+  const king = kingOf(p, color);
   return king >= 0 && attacked(p.board, king, other(color));
 }
 
-function pseudoMoves(p: Position): VariantMove[] {
+/** Moves by piece movement alone, ignoring checks. */
+export function pseudoMoves(p: Position): VariantMove[] {
   const moves: VariantMove[] = [];
   const us = p.turn;
   p.board.forEach((x, from) => {
@@ -125,7 +137,7 @@ function pseudoMoves(p: Position): VariantMove[] {
     } else if (x.type === 'p') {
       const up = us === 'w' ? 1 : -1;
       const pawn = (to: number, captured?: string) => {
-        if (to < 8 || to > 55) for (const promotion of ['q', p.knight, 'r', 'b']) moves.push({ from, to, piece: 'p', captured, promotion });
+        if (to < 8 || to > 55) for (const promotion of ['q', p.rules.knight, 'r', 'b']) moves.push({ from, to, piece: 'p', captured, promotion });
         else moves.push({ from, to, piece: 'p', captured });
       };
       const one = at(file, rank + up);
@@ -161,7 +173,8 @@ function pseudoMoves(p: Position): VariantMove[] {
   const home = us === 'w' ? 0 : 56;
   const them = other(us);
   const empty = (...files: number[]) => files.every((f) => !p.board[home + f]);
-  const safe = (...files: number[]) => files.every((f) => !attacked(p.board, home + f, them));
+  // (With king capture there are no checks, so castling through an attack is allowed.)
+  const safe = (...files: number[]) => p.rules.kingCapture || files.every((f) => !attacked(p.board, home + f, them));
   const right = (side: string) => p.castling.includes(us === 'w' ? side.toUpperCase() : side);
   if (right('k') && empty(5, 6) && safe(4, 5, 6)) moves.push({ from: home + 4, to: home + 6, piece: 'k' });
   if (right('q') && empty(1, 2, 3) && safe(4, 3, 2)) moves.push({ from: home + 4, to: home + 2, piece: 'k' });
@@ -195,6 +208,7 @@ export function applyMove(p: Position, m: VariantMove): Position {
 }
 
 export function legalMoves(p: Position): VariantMove[] {
+  if (p.rules.kingCapture) return kingOf(p, p.turn) < 0 ? [] : pseudoMoves(p);
   return pseudoMoves(p).filter((m) => !inCheck(applyMove(p, m), p.turn));
 }
 
@@ -214,6 +228,7 @@ function san(m: VariantMove, legal: VariantMove[], next: Position, exploded: boo
 /** Neither side can ever mate: bare kings, with frogs or with a single bishop or knight (but not both). */
 function deadPosition(p: Position): boolean {
   const rest = p.board.flatMap((x) => (x && x.type !== 'k' ? [x.type] : []));
+  if (p.rules.kingCapture) return !rest.length;
   return rest.every((t) => t === 'f') || (rest.length === 1 && 'bn'.includes(rest[0]));
 }
 
@@ -257,8 +272,8 @@ export interface VariantGame {
 }
 
 /** Replay a game from its start. Throws on an illegal move. */
-export function replayVariant(startFen: string, moves: string[], knight: 'n' | 'f' = 'f'): VariantGame {
-  let position = parseFen(startFen, knight);
+export function replayVariant(startFen: string, moves: string[], rules: Rules): VariantGame {
+  let position = parseFen(startFen, rules);
   const lost = { w: 0, b: 0 };
   let landed: Position | null = null;
   let since: VariantGame['since'] = { fen: startFen, moves: [] };
@@ -308,7 +323,10 @@ export function replayVariant(startFen: string, moves: string[], knight: 'n' | '
   });
 
   let result: PlayResult | null = null;
-  if (!legal.length && inCheck(position)) {
+  if (rules.kingCapture && kingOf(position, position.turn) < 0) {
+    const winner = other(position.turn);
+    result = { result: winner === 'w' ? '1-0' : '0-1', winner, reason: 'king-capture' };
+  } else if (!legal.length && inCheck(position)) {
     const winner = other(position.turn);
     result = { result: winner === 'w' ? '1-0' : '0-1', winner, reason: 'checkmate' };
   } else {
