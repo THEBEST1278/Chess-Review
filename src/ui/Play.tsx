@@ -34,7 +34,7 @@ interface Props {
   onNewGame: () => void;
 }
 
-function pliesOf(chess: Chess): Ply[] {
+export function pliesOf(chess: Chess): Ply[] {
   return chess.history({ verbose: true }).map((m, i) => ({
     index: i,
     moveNumber: Math.floor(i / 2) + 1,

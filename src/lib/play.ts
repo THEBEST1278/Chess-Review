@@ -23,7 +23,7 @@ export function appendUserMove(moves: string[], uci: string, userColor: Color, s
   return legalUcis(chess.fen()).includes(uci) ? [...moves, uci] : moves;
 }
 
-export type ResultReason = 'checkmate' | 'stalemate' | 'repetition' | 'insufficient' | 'fifty-move' | 'resignation';
+export type ResultReason = 'checkmate' | 'stalemate' | 'repetition' | 'insufficient' | 'fifty-move' | 'resignation' | 'agreement';
 
 export interface PlayResult {
   result: '1-0' | '0-1' | '1/2-1/2';
@@ -50,7 +50,12 @@ export function resignation(userColor: Color): PlayResult {
   return { result: winner === 'w' ? '1-0' : '0-1', winner, reason: 'resignation' };
 }
 
+export function agreedDraw(): PlayResult {
+  return { result: '1/2-1/2', winner: null, reason: 'agreement' };
+}
+
 const DRAW_TEXT: Record<string, string> = {
+  agreement: 'Draw by agreement',
   stalemate: 'Draw by stalemate',
   repetition: 'Draw by repetition',
   insufficient: 'Draw by insufficient material',
@@ -64,23 +69,49 @@ export function describeResult(r: PlayResult, userColor: Color): string {
   return `${r.winner === userColor ? 'You' : 'Stockfish'} won by ${r.reason}`;
 }
 
+/** The same for two named players: "Ana won by checkmate", "Ben resigned", "Draw by agreement". */
+export function describeFriendResult(r: PlayResult, names: Record<Color, string>): string {
+  if (r.winner === null) return DRAW_TEXT[r.reason] ?? 'Draw';
+  if (r.reason === 'resignation') return `${names[r.winner === 'w' ? 'b' : 'w']} resigned`;
+  return `${names[r.winner]} won by ${r.reason}`;
+}
+
 export function botName(level: BotLevel): string {
   return `Stockfish (Level ${level.level} · ${level.name})`;
 }
 
 /** PGN of a finished (or abandoned) game against the bot, ready for review. */
 export function buildPlayPgn(opts: { moves: string[]; userColor: Color; level: BotLevel; result: PlayResult | null; date?: Date }): string {
-  const chess = new Chess();
-  for (const uci of opts.moves) chess.move(uciToMove(uci));
-  const d = opts.date ?? new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
   const bot = botName(opts.level);
-  chess.setHeader('Event', 'Ply vs Stockfish');
+  return pgnOf(opts.moves, opts.date, {
+    Event: 'Ply vs Stockfish',
+    White: opts.userColor === 'w' ? 'You' : bot,
+    Black: opts.userColor === 'b' ? 'You' : bot,
+    Result: opts.result?.result ?? '*',
+    ...(opts.result && { Termination: describeResult(opts.result, opts.userColor) }),
+  });
+}
+
+/** PGN of a two-player game on one device. */
+export function buildFriendPgn(opts: { moves: string[]; names: Record<Color, string>; result: PlayResult | null; date?: Date }): string {
+  // Names are typed by hand; these characters would break a PGN header.
+  const clean = (s: string) => s.replace(/["\\\[\]]/g, '');
+  const names = { w: clean(opts.names.w), b: clean(opts.names.b) };
+  return pgnOf(opts.moves, opts.date, {
+    Event: 'Ply in person',
+    White: names.w,
+    Black: names.b,
+    Result: opts.result?.result ?? '*',
+    ...(opts.result && { Termination: describeFriendResult(opts.result, names) }),
+  });
+}
+
+function pgnOf(moves: string[], date: Date = new Date(), headers: Record<string, string>): string {
+  const chess = new Chess();
+  for (const uci of moves) chess.move(uciToMove(uci));
+  const pad = (n: number) => String(n).padStart(2, '0');
   chess.setHeader('Site', 'Ply');
-  chess.setHeader('Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`);
-  chess.setHeader('White', opts.userColor === 'w' ? 'You' : bot);
-  chess.setHeader('Black', opts.userColor === 'b' ? 'You' : bot);
-  chess.setHeader('Result', opts.result?.result ?? '*');
-  if (opts.result) chess.setHeader('Termination', describeResult(opts.result, opts.userColor));
+  chess.setHeader('Date', `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`);
+  for (const [k, v] of Object.entries(headers)) chess.setHeader(k, v);
   return chess.pgn();
 }

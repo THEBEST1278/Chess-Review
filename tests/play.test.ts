@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { botLevel } from '../src/config/play';
 import { replay } from '../src/lib/explore';
 import { parseGame } from '../src/lib/pgn';
-import { appendUserMove, botName, buildPlayPgn, describeResult, detectResult, resignation } from '../src/lib/play';
+import { agreedDraw, appendUserMove, buildFriendPgn, describeFriendResult, botName, buildPlayPgn, describeResult, detectResult, resignation } from '../src/lib/play';
 
 const START = new Chess().fen();
 
@@ -72,5 +72,20 @@ describe('appendUserMove (never trust a lagging board)', () => {
     expect(appendUserMove(['e2e4'], 'e7e5', 'w')).toEqual(['e2e4']);
     const mated = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
     expect(appendUserMove(mated, 'a2a3', 'w')).toBe(mated);
+  });
+});
+
+describe('two-player games', () => {
+  const names = { w: 'Ana', b: 'Ben' };
+  it('names the winner, the player who resigned, or the draw', () => {
+    expect(describeFriendResult({ result: '0-1', winner: 'b', reason: 'checkmate' }, names)).toBe('Ben won by checkmate');
+    expect(describeFriendResult(resignation('w'), names)).toBe('Ana resigned');
+    expect(describeFriendResult(agreedDraw(), names)).toBe('Draw by agreement');
+  });
+  it('exports a PGN the review can read, even with awkward names', () => {
+    const pgn = buildFriendPgn({ moves: ['e2e4', 'e7e5'], names: { w: 'A"n]a\\', b: 'Ben' }, result: agreedDraw(), date: new Date(2026, 11, 27) });
+    const game = parseGame(pgn);
+    expect(game.plies).toHaveLength(2);
+    expect(game.headers).toMatchObject({ White: 'Ana', Black: 'Ben', Result: '1/2-1/2', Termination: 'Draw by agreement', Date: '2026.12.27' });
   });
 });

@@ -16,8 +16,10 @@ import { gameFingerprint, parseGame } from '../lib/pgn';
 import { detectResult } from '../lib/play';
 import { load, save } from '../lib/storage';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
+import { Friend, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
 import { Home, type Filters, type HomeTab, type ListState } from './Home';
 import { Play, SAVED_GAME_KEY, type SavedGame } from './Play';
+import type { PlayMode } from './PlayHub';
 import { Review, type GameSource } from './Review';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -68,9 +70,11 @@ function sourceFromPgn(pgn: string, rememberedUser: string): GameSource {
 export function App() {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [filters, setFilters] = useState<Filters>({ time: 'all', result: 'all' });
-  const [tab, setTab] = useState<HomeTab>(() => (location.hash === '#play' ? 'play' : 'chesscom'));
+  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend)$/.test(location.hash) ? 'play' : 'chesscom'));
+  const [playMode, setPlayMode] = useState<PlayMode>(() => (location.hash === '#friend' ? 'friend' : 'stockfish'));
   const [source, setSource] = useState<GameSource | null>(null);
   const [play, setPlay] = useState<SavedGame | null>(() => (location.hash === '#play' ? unfinishedGame() : null));
+  const [friend, setFriend] = useState<FriendGame | null>(() => (location.hash === '#friend' ? unfinishedFriendGame() : null));
   const [preset, setPreset] = useState<AnalysisPreset>(() => {
     const p = load<string>('preset', 'standard');
     return p in ANALYSIS_PRESETS ? (p as AnalysisPreset) : 'standard';
@@ -94,14 +98,16 @@ export function App() {
     loadEngineFlavors().then(setFlavors);
   }, []);
 
-  // The back button leaves a review or a game. A refresh during a bot game resumes it.
+  // The back button leaves a review or a game. A refresh during a game resumes it.
   useEffect(() => {
     const onPop = () => {
       if (location.hash !== '#review') setSource(null);
       if (location.hash !== '#play') setPlay(null);
+      if (location.hash !== '#friend') setFriend(null);
     };
     window.addEventListener('popstate', onPop);
-    if (location.hash === '#review' || (location.hash === '#play' && !play)) history.replaceState(null, '', location.pathname + location.search);
+    const stale = location.hash === '#review' || (location.hash === '#play' && !play) || (location.hash === '#friend' && !friend);
+    if (stale) history.replaceState(null, '', location.pathname + location.search);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
@@ -170,10 +176,11 @@ export function App() {
   };
 
   const back = () => {
-    if (location.hash === '#review' || location.hash === '#play') history.back();
+    if (/^#(review|play|friend)$/.test(location.hash)) history.back();
     else {
       setSource(null);
       setPlay(null);
+      setFriend(null);
     }
   };
 
@@ -185,10 +192,26 @@ export function App() {
     window.scrollTo(0, 0);
   };
 
+  const startFriend = (g: FriendGame) => {
+    saveFriendGame(g);
+    setFriend(g);
+    history.pushState(null, '', '#friend');
+    window.scrollTo(0, 0);
+  };
+
+  /** Hand a finished game to the review; Back then goes home, not to the old game. */
+  const reviewPlayed = (s: GameSource) => {
+    setPlay(null);
+    setFriend(null);
+    setSource(s);
+    history.replaceState(null, '', '#review');
+    window.scrollTo(0, 0);
+  };
+
   return (
     <div class="app">
       <header class="topbar">
-        <button class="brand" onClick={() => (source || play) && back()} aria-label="Ply home">
+        <button class="brand" onClick={() => (source || play || friend) && back()} aria-label="Ply home">
           <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
             <rect x="2" y="2" width="28" height="28" rx="8" class="brand-tile" />
             <path d="M9 22.5h14M11 22.5l1.6-7.5h6.8l1.6 7.5M12.4 15c-1.4-1-2-2.4-2-3.7 0-2.6 2.5-4.3 5.6-4.3s5.6 1.7 5.6 4.3c0 1.3-.6 2.7-2 3.7" class="brand-mark" />
@@ -225,17 +248,14 @@ export function App() {
             key={play.startedAt}
             initial={play}
             flavor={flavor}
-            onReview={(s) => {
-              setPlay(null);
-              setSource(s);
-              history.replaceState(null, '', '#review');
-              window.scrollTo(0, 0);
-            }}
+            onReview={reviewPlayed}
             onNewGame={() => {
               setTab('play');
               back();
             }}
           />
+        ) : friend ? (
+          <Friend key={friend.startedAt} initial={friend} onReview={reviewPlayed} onNewGame={back} />
         ) : (
           <Home
             list={list}
@@ -248,11 +268,21 @@ export function App() {
             onOpenPgn={(pgn) => open(sourceFromPgn(pgn, lastUser.current))}
             tab={tab}
             onTab={setTab}
-            savedGame={tab === 'play' ? unfinishedGame() : null}
-            onPlay={(color, level) => startPlay({ color, level, moves: [], resigned: false, startedAt: Date.now() })}
-            onResume={() => {
-              const g = unfinishedGame();
-              if (g) startPlay(g);
+            playHub={{
+              mode: playMode,
+              onMode: setPlayMode,
+              savedGame: tab === 'play' && playMode === 'stockfish' ? unfinishedGame() : null,
+              onPlay: (color, level) => startPlay({ color, level, moves: [], resigned: false, startedAt: Date.now() }),
+              onResume: () => {
+                const g = unfinishedGame();
+                if (g) startPlay(g);
+              },
+              savedFriendGame: tab === 'play' && playMode === 'friend' ? unfinishedFriendGame() : null,
+              onPlayFriend: (white, black, autoFlip) => startFriend({ white, black, autoFlip, moves: [], ended: null, startedAt: Date.now() }),
+              onResumeFriend: () => {
+                const g = unfinishedFriendGame();
+                if (g) startFriend(g);
+              },
             }}
           />
         )}

@@ -81,6 +81,11 @@ lines and picks one at random, weighted by how much it gives up:
 `weight = exp(-winPercentLoss / temperature)`. Low levels also sometimes play a
 random legal move. All of these numbers are in **`src/config/play.ts`**.
 
+- **Play a friend in person.** Play → A friend: two players take turns on one device. The
+  board can turn to face whoever is to move. Take-backs, agreed draws and resigning work,
+  the game survives a refresh, and it can be reviewed afterwards.
+- **Variants.** Play → Variants is a reserved space (`Variants` in `src/ui/PlayHub.tsx`).
+
 ## Tuning classifications
 
 Every threshold lives in **`src/config/classification.ts`**. EPL is the drop in expected

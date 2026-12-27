@@ -10,9 +10,7 @@ import {
   type TimeClass,
 } from '../lib/chesscom';
 import { parseGame, PgnError } from '../lib/pgn';
-import type { Color } from '../lib/types';
-import type { SavedGame } from './Play';
-import { PlaySetup } from './PlaySetup';
+import { PlayHub, type PlayHubProps } from './PlayHub';
 
 export type HomeTab = 'chesscom' | 'pgn' | 'play';
 
@@ -44,9 +42,7 @@ interface Props {
   onOpenPgn: (pgn: string) => void;
   tab: HomeTab;
   onTab: (t: HomeTab) => void;
-  savedGame: SavedGame | null;
-  onPlay: (color: Color, level: number) => void;
-  onResume: () => void;
+  playHub: PlayHubProps;
 }
 
 const TIME_LABELS: Record<TimeClass, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Daily' };
@@ -152,7 +148,7 @@ export function Home(props: Props) {
             Paste PGN
           </button>
           <button role="tab" aria-selected={tab === 'play'} class={tab === 'play' ? 'on' : ''} onClick={() => onTab('play')}>
-            Play Stockfish
+            Play
           </button>
         </div>
 
@@ -182,7 +178,7 @@ export function Home(props: Props) {
             </button>
           </form>
         ) : tab === 'play' ? (
-          <PlaySetup saved={props.savedGame} onStart={props.onPlay} onResume={props.onResume} />
+          <PlayHub {...props.playHub} />
         ) : (
           <div class="pgn-box">
             <textarea
