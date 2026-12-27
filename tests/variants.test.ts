@@ -1,13 +1,14 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { seededRng } from '../src/lib/botpick';
-import { FOG_OF_WAR, FROGS, SECRET_QUEEN, SNAIL_CHESS } from '../src/config/variants';
+import { ATOMIC, FOG_OF_WAR, FROGS, METEOR_GAP, METEORS, SECRET_QUEEN, SNAIL_CHESS, WILDEBEEST } from '../src/config/variants';
 import { foggedSan, foggedView, guessPosition, visibleSquares, vote } from '../src/lib/fog';
 import { refuges, searchWithSnails, snailPlan } from '../src/lib/snail';
 import {
   applyMove,
   crawlsIn,
   disguise,
+  inCheck,
   legalMoves,
   moveUci,
   parseFen as parse,
@@ -20,6 +21,7 @@ import {
   squareIndex,
   squareName,
   toFen,
+  watchSky,
   type Position,
   type Rules,
 } from '../src/lib/variantRules';
@@ -280,7 +282,7 @@ describe('snail chess', () => {
     const h = play(['e8d8'], '4k3/8/8/2L5/8/8/P6l/K6R b - - 5 3');
     expect(at(h)).toEqual(['d6', 'g1']);
     const own = play(['h7h6'], '4k3/3p3p/2L5/8/8/8/1l6/4K3 b - - 5 3');
-    expect(own.crushed[0]).toMatchObject([{ type: 'p', color: 'b' }]);
+    expect(own.destroyed[0]).toMatchObject([{ type: 'p', color: 'b' }]);
     expect(own.plies[0].san).toBe('h6🐌');
     expect(own.position.halfmove).toBe(0);
   });
@@ -337,6 +339,90 @@ describe('snail chess', () => {
   });
 });
 
+describe('wildebeest', () => {
+  it('moves like a knight or one square longer, over anything', () => {
+    const to = legalMoves(parseFen(WILDEBEEST.startFen, WILDEBEEST)).map(moveUci).filter((m) => m.startsWith('b1'));
+    expect(to.sort()).toEqual(['b1a3', 'b1a4', 'b1c3', 'b1c4']);
+    expect(legalMoves(parseFen('7k/8/8/8/3W4/8/8/K7 w - - 0 1', WILDEBEEST)).filter((m) => m.piece === 'w')).toHaveLength(16);
+  });
+  it('gives check from three squares away', () => {
+    expect(replayVariant('4k3/8/8/8/8/8/8/K1W5 w - - 0 1', ['c1d4', 'e8f7', 'd4e6'], WILDEBEEST).plies[2].san).toBe('We6');
+    expect(replayVariant('4k3/8/8/8/8/2W5/8/K7 w - - 0 1', ['c3d5'], WILDEBEEST).plies[0].san).toBe('Wd5+');
+  });
+});
+
+describe('atomic', () => {
+  const play = (fen: string, moves: string[]) => replayVariant(fen, moves, ATOMIC);
+  const board = (g: { position: Position }) => toFen(g.position).split(' ')[0];
+
+  it('a capture takes its neighbours but not pawns', () => {
+    const g = play('k7/8/2npr3/3p4/4P3/8/8/K7 w - - 5 1', ['e4d5']);
+    expect(board(g)).toBe('k7/8/3p4/8/8/8/8/K7');
+    expect(g.plies[0].san).toBe('exd5💥');
+    expect(g.destroyed[0].map((d) => d.type).sort()).toEqual(['n', 'p', 'p', 'r']);
+    expect(g.blasts).toEqual(['d5']);
+    expect(toFen(g.landed!)).toContain('2npr3/3P4');
+  });
+  it('blowing up the king wins', () => {
+    const g = play('rnbqkbnr/ppp2ppp/8/4p3/8/3Q4/PPP1PPPP/RNB1KBNR w KQkq - 0 1', ['d3d8']);
+    expect(g.result).toMatchObject({ result: '1-0', reason: 'explosion' });
+    expect(g.position.castling).toBe('KQ');
+    expect(g.legal).toEqual([]);
+  });
+  it('kings cannot capture, or be blown up by their own side', () => {
+    const ucis = legalMoves(parseFen('7k/8/8/8/8/8/3pp3/R2K3R w - - 0 1', ATOMIC)).map(moveUci);
+    expect(ucis.filter((m) => /d1[de]2/.test(m))).toEqual([]);
+  });
+  it('no check while kings touch', () => {
+    expect(inCheck(parseFen('8/8/8/3kK2r/8/8/8/8 w - - 0 1', ATOMIC))).toBe(false);
+    expect(inCheck(parseFen('8/8/2k5/4K2r/8/8/8/8 w - - 0 1', ATOMIC))).toBe(true);
+  });
+});
+
+describe('meteors', () => {
+  const play = (moves: string[], fen = NORMAL) => replayVariant(fen, moves, METEORS);
+
+  it('destroys what it hits', () => {
+    const g = play(['e2e4@d7']);
+    expect(toFen(g.position)).toBe('rnbqkbnr/ppp1pppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1');
+    expect(g.destroyed[0]).toMatchObject([{ type: 'p', color: 'b' }]);
+    expect(g.plies[0]).toMatchObject({ san: 'e4☄️', uci: 'e2e4' });
+    expect(g.since).toEqual({ fen: toFen(g.position), moves: [] });
+    // Right on the pawn that just moved: nothing left to take en passant.
+    expect(play(['e2e4@e4']).position.ep).toBeNull();
+    expect(play(['e2e4@d5']).destroyed[0]).toEqual([]);
+  });
+  it('never hits back ranks or kings, or leaves the mover in check', () => {
+    expect(() => play(['e2e4@d8'])).toThrow();
+    expect(() => play(['h2h3@d3'], '7k/8/8/8/8/3K4/7P/8 w - - 0 1')).toThrow();
+    expect(() => play(['h2h3@e2'], '4r2k/8/8/8/8/8/4P2P/4K3 w - - 0 1')).toThrow();
+    // Opening a line on the player to move is allowed.
+    expect(play(['h2h3@e7'], '4k3/4p3/8/8/8/8/7P/K3R3 w - - 0 1').plies[0].san).toBe('h3☄️+');
+  });
+  it('falls every 2 to 3 moves, on every square it can', () => {
+    const rng = seededRng(7);
+    const gaps: number[] = [];
+    const hit = new Set<string>();
+    for (let game = 0; game < 60; game++) {
+      const moves: string[] = [];
+      let g = play([]);
+      let last = 0;
+      while (!g.result && moves.length < 40) {
+        const m = watchSky(g, moveUci(g.legal[Math.floor(rng() * g.legal.length)]), rng);
+        moves.push(m);
+        g = play(moves);
+        if (!m.includes('@')) continue;
+        gaps.push(moves.length - last);
+        last = moves.length;
+        hit.add(m.split('@')[1]);
+      }
+    }
+    expect([Math.min(...gaps), Math.max(...gaps)]).toEqual(METEOR_GAP);
+    for (const gap of [4, 5, 6]) expect(gaps.filter((x) => x === gap).length / gaps.length).toBeCloseTo(1 / 3, 1);
+    expect(hit.size).toBe(48);
+  });
+});
+
 describe('agrees with the engine', () => {
   const out: string[] = [];
   let run: (cmd: string) => void;
@@ -358,6 +444,13 @@ describe('agrees with the engine', () => {
     [FROGS, 'r3k2r/pp2fppp/8/2ppP3/1b1P4/2F5/PP3PPP/R3K2R w KQkq d6 0 10', 3],
     [FROGS, 'r3k3/1P4Pf/8/8/2pP4/8/4F3/R3K2R b KQq d3 0 1', 3],
     [FROGS, '4k3/4r3/8/q6b/8/8/3FF3/3QK3 w - - 0 1', 3],
+    [WILDEBEEST, WILDEBEEST.startFen, 3],
+    [WILDEBEEST, 'r3k2r/1P2wppp/8/2ppP3/1b1P4/2W5/PP3PpP/R3K2R w KQkq d6 0 10', 3],
+    [ATOMIC, ATOMIC.startFen, 3],
+    [ATOMIC, 'r3k2r/pp2nppp/8/2ppP3/1b1P4/2N5/PP3PPP/R3K2R w KQkq d6 0 10', 3],
+    [ATOMIC, '8/8/8/3kK3/8/3r4/4P3/Q6r w - - 0 1', 3],
+    [ATOMIC, 'rnb1kbnr/ppp2ppp/8/3pp3/4P2q/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 4', 3],
+    [ATOMIC, 'r3k2r/pP3p1p/8/8/4Pp2/5q2/PP4PP/R3K2R b KQkq e3 0 3', 3],
     [SNAIL_CHESS, SNAIL_CHESS.startFen, 3],
     [SNAIL_CHESS, 'r3k2r/pp2nppp/8/2ppP3/1b1P4/2Nl4/PPL2PPP/R3K2R w KQkq d6 0 10', 3],
     [SNAIL_CHESS, 'r3k2r/pP3p1p/5L2/3l4/2bpP3/8/PP3PPP/R2QK2R b KQkq e3 0 10', 2],

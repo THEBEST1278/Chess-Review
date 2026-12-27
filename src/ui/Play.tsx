@@ -12,7 +12,7 @@ import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
 import { save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { searchWithSnails, snailPlan } from '../lib/snail';
-import { crawlsIn, disguise, moveUci, parseFen, pullTrigger, replayVariant, snails, squareName, toFen, type Position, type VariantGame } from '../lib/variantRules';
+import { crawlsIn, disguise, moveUci, parseFen, pullTrigger, replayVariant, snails, squareName, toFen, watchSky, type Position, type VariantGame } from '../lib/variantRules';
 import { Board } from './Board';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
@@ -71,8 +71,8 @@ interface GameView {
   variantGame?: VariantGame;
 }
 
-/** The board draws frogs in place of knights, secret queens as pawns, and snails by itself. */
-const drawable = (fen: string) => disguise(fen).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N').replace(/l/gi, '1'));
+/** The board draws frogs and wildebeests in place of knights, secret queens as pawns, and snails by itself. */
+const drawable = (fen: string) => disguise(fen).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N').replace(/w/g, 'n').replace(/W/g, 'N').replace(/l/gi, '1'));
 const boardFen = (p: Position) => drawable(toFen(p));
 /** For when the game is over: secret queens drawn as queens. */
 const revealed = (fen: string) => drawable(fen.replace(/^\S+/, (rows) => rows.replace(/s/g, 'q').replace(/S/g, 'Q')));
@@ -80,6 +80,8 @@ const revealed = (fen: string) => drawable(fen.replace(/^\S+/, (rows) => rows.re
 const PIECE_NAMES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 /** How long an exploding piece stands on its new square first. */
 const FUSE_MS = 350;
+/** How long a meteor takes to fall (as in board.css). */
+const METEOR_FALL_MS = 700;
 /** How long the explosion gets before Stockfish replies. */
 const BANG_MS = 800;
 
@@ -114,6 +116,15 @@ function viewGame(moves: string[], variant: Variant | undefined, startFen = vari
     isPromotion: (from, to) => ucis.includes(`${from}${to}q`),
     variantGame: game,
   };
+}
+
+/** "a pawn, a queen and 2 rooks" */
+function listPieces(types: string[]): string {
+  const parts = [...new Set(types)].map((t) => {
+    const n = types.filter((x) => x === t).length;
+    return n === 1 ? `a ${PIECE_NAMES[t]}` : `${n} ${PIECE_NAMES[t]}s`;
+  });
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? '');
 }
 
 /** What to announce about secret queens: one exposed by the last move, and at the end which pawns they were. */
@@ -160,13 +171,17 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
 
   const view = useMemo(() => viewGame(moves, variant, initial.startFen), [moves]);
   const { fen, plies, turn, variantGame } = view;
-  /** In Russian Roulette, decide whether the moved piece explodes. */
-  const fire = (uci: string) => (variant?.roulette && variantGame ? pullTrigger(variantGame, uci, Math.random) : uci);
-  // An exploding piece lands first, then blows up (not replayed when a saved game opens).
+  /** Let chance have its say: does the moved piece explode, does a meteor fall? */
+  const fire = (uci: string) => {
+    if (!variantGame) return uci;
+    return variant?.roulette ? pullTrigger(variantGame, uci, Math.random) : variant?.meteors ? watchSky(variantGame, uci, Math.random) : uci;
+  };
+  // A piece lands first, then things blow up (not replayed when a saved game opens).
+  const fuse = variant?.meteors ? METEOR_FALL_MS : FUSE_MS;
   const [detonated, setDetonated] = useState(moves.length);
   const landed = detonated === moves.length ? null : (variantGame?.landed ?? null);
   useEffect(() => {
-    const timer = setTimeout(() => setDetonated(moves.length), FUSE_MS);
+    const timer = setTimeout(() => setDetonated(moves.length), fuse);
     return () => clearTimeout(timer);
   }, [moves]);
   const result = resigned ? resignation(you) : view.result;
@@ -181,7 +196,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const replayed = canReplay ? plies[at - 1] : undefined;
   /** The move that led to the position on the board. */
   const shown = canReplay ? replayed : last;
-  const exploded = !landed && !!shown?.san.includes('💥');
+  const blast = (!landed && shown && variantGame?.blasts[shown.index]) || undefined;
   // Your side of the fog; it lifts when the game is over.
   const fogged = useMemo(() => (variant?.fog && variantGame && !result ? foggedView(variantGame.position, you) : null), [view, !!result]);
   const hidden = fogged && [...fogged.hidden].map(squareName);
@@ -233,7 +248,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
       .then(async (move) => {
         if (!live || !move) return;
         const uci = fire(move);
-        const wait = (variantGame?.landed ? FUSE_MS + BANG_MS : BOT_MIN_THINK_MS) - (performance.now() - started);
+        const wait = (variantGame?.landed ? fuse + BANG_MS : BOT_MIN_THINK_MS) - (performance.now() - started);
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         if (live) setMoves((m) => [...m, uci]);
       })
@@ -309,8 +324,9 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const crawlSoon = !!snailAt && !result && crawlsIn(snailAt) === 1;
   const boardSnails = snailAt ? snails(snailAt).map((s) => ({ color: s.color, square: squareName(s.square), next: crawlSoon ? squareName(s.next) : undefined })) : undefined;
   const hunted = crawlSoon && turn === you && snails(snailAt).some((s) => snailAt.board[s.next]?.type === 'k' && snailAt.board[s.next]?.color === you);
-  const crushed = ((shown && variantGame?.crushed[shown.index]) || []).filter((c) => c.type !== 'k');
-  const bang = exploded && shown && `💥 ${shown.color === you ? 'Your' : 'Stockfish’s'} ${PIECE_NAMES[shown.promotion ?? shown.piece]} exploded!`;
+  const destroyed = ((!landed && shown && variantGame?.destroyed[shown.index]) || []).filter((c) => c.type !== 'k');
+  const lostTo = (c: Color) => listPieces(destroyed.filter((d) => d.color === c).map((d) => d.type));
+  const bang = variant?.roulette && blast && shown && `💥 ${shown.color === you ? 'Your' : 'Stockfish’s'} ${PIECE_NAMES[shown.promotion ?? shown.piece]} exploded!`;
 
   const opponent = (
     <div class={`play-player play-bot ${thinking ? 'is-thinking' : ''}`}>
@@ -363,9 +379,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             arrows={[]}
             inCheck={!landed && !!shown && /[+#]$/.test(shown.san)}
             plyKey={canReplay ? at : moves.length}
-            frogs={variant?.knight === 'f'}
+            knight={variant?.knight}
             snails={boardSnails}
-            explosion={exploded ? shown?.to : undefined}
+            explosion={blast}
+            bigExplosion={variant?.atomic}
+            meteor={landed && variant?.meteors ? (variantGame?.blasts[moves.length - 1] ?? undefined) : undefined}
             movable={{
               // Stays yours while Stockfish thinks, so moves made then become premoves.
               color: result ? undefined : boardColor,
@@ -409,7 +427,17 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
       <section class="side">
         <div class={`card play-status ${outcome ? 'outcome-' + outcome : ''}`} aria-live="polite">
           {bang && <strong class="boom-text">{bang}</strong>}
-          {crushed.map((c) => (
+          {variant?.atomic && blast && (
+            <strong class="boom-text">
+              💥 {lostTo(you) && `You lost ${lostTo(you)}.`} {lostTo(you === 'w' ? 'b' : 'w') && `Stockfish lost ${lostTo(you === 'w' ? 'b' : 'w')}.`}
+            </strong>
+          )}
+          {variant?.meteors && blast && (
+            <strong class={destroyed[0] && destroyed[0].color !== you ? 'secret-text' : 'boom-text'}>
+              ☄️ {destroyed[0] ? `A meteor destroyed ${destroyed[0].color === you ? 'your' : 'Stockfish’s'} ${PIECE_NAMES[destroyed[0].type]} on ${blast}!` : `A meteor hit ${blast}. Nothing was there.`}
+            </strong>
+          )}
+          {variant?.snails && destroyed.map((c) => (
             <strong key={c.square} class={c.color === you ? 'boom-text' : 'secret-text'}>
               🐌 A snail crushed {c.color === you ? 'your' : 'Stockfish’s'} {PIECE_NAMES[c.type]}!
             </strong>

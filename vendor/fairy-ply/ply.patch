@@ -453,13 +453,22 @@ index 8618bb8..d7efcc1 100644
    o["EvalFile"]              << Option(EvalFileDefaultName, on_eval_file);
  #else
 diff --git a/src/variant.cpp b/src/variant.cpp
-index ccec15d..5013602 100644
+index ccec15d..0c019fd 100644
 --- a/src/variant.cpp
 +++ b/src/variant.cpp
-@@ -207,6 +207,34 @@ namespace {
+@@ -207,6 +207,43 @@ namespace {
          v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, CUSTOM_PIECES};
          return v;
      }
++    // Ply: Knights are replaced by wildebeests (gnus), which move like a knight or a camel (3+1).
++    Variant* wildebeest_variant() {
++        Variant* v = chess_variant_base()->init();
++        v->remove_piece(KNIGHT);
++        v->add_piece(CUSTOM_PIECES, 'w', "NC");
++        v->startFen = "rwbqkbwr/pppppppp/8/8/8/8/PPPPPPPP/RWBQKBWR w KQkq - 0 1";
++        v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, CUSTOM_PIECES};
++        return v;
++    }
 +    // Ply: Immortal Snail Chess. Each side has one snail: a wall nobody can capture, which crawls
 +    // toward the enemy king and crushes what it reaches (see Position::crawl)
 +    Variant* snail_variant() {
@@ -491,12 +500,13 @@ index ccec15d..5013602 100644
      // Grasshopper chess
      // https://en.wikipedia.org/wiki/Grasshopper_chess
      Variant* grasshopper_variant() {
-@@ -1367,6 +1395,9 @@ namespace {
+@@ -1367,6 +1404,10 @@ namespace {
  void VariantMap::init() {
      // Add to UCI_Variant option
      add("chess", chess_variant());
 +    add("frogs", frogs_variant());
 +    add("snail", snail_variant());
++    add("wildebeest", wildebeest_variant());
 +    add("fog", fog_variant());
      add("normal", chess_variant());
      add("fischerandom", chess960_variant());

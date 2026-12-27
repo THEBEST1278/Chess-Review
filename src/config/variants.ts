@@ -127,10 +127,68 @@ export const SNAIL_CHESS: Variant = {
   snails: true,
 };
 
+export const WILDEBEEST: Variant = {
+  id: 'wildebeest',
+  name: 'Wildebeest',
+  tagline: 'Knights are gone. Meet something wilder.',
+  howTo: [
+    'Each side has two wildebeests instead of knights.',
+    'A wildebeest can move just like a knight: two squares one way and one to the side.',
+    'It can also jump further: three squares one way and one to the side.',
+    'It jumps over anything in between, and captures wherever it lands.',
+    'Everything else is normal chess. A pawn can promote to a wildebeest instead of a knight.',
+  ],
+  startFen: 'rwbqkbwr/pppppppp/8/8/8/8/PPPPPPPP/RWBQKBWR w KQkq - 0 1',
+  icon: 'wildebeest/wW',
+  knight: 'w',
+  engine: 'fairy',
+};
+
+export const ATOMIC: Variant = {
+  id: 'atomic',
+  name: 'Atomic',
+  tagline: 'Every capture explodes.',
+  howTo: [
+    'When a piece is captured, it blows up together with the piece that took it.',
+    'The blast also takes out every piece on the 8 squares around it, yours included. Pawns survive, unless they’re the ones capturing or captured.',
+    'Blow up the enemy king and you win on the spot, even if you’re in check. Checkmate wins too.',
+    'You can’t blow up your own king, so kings can never capture.',
+    'Kings may stand next to each other, and while they do, neither can be in check.',
+  ],
+  startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+  icon: 'atomic/icon',
+  knight: 'n',
+  engine: 'fairy',
+  atomic: true,
+};
+
+/** Fewest and most moves, counting both sides', from one meteor to the next: 2 to 3 full moves. */
+export const METEOR_GAP: [number, number] = [4, 6];
+
+export const METEORS: Variant = {
+  id: 'meteors',
+  name: 'Meteors',
+  tagline: 'Watch the sky. Nothing is safe.',
+  howTo: [
+    'Every 2 to 3 moves, a meteor hits a random square and destroys whatever is on it.',
+    'There’s no warning, and it doesn’t care whose piece it is. It can also hit an empty square.',
+    'Meteors never hit the back rows (1 and 8), and never hit a king.',
+    'A meteor can open a line and put the player who’s about to move in check.',
+    'Everything else is normal chess. Stockfish can’t see meteors coming either.',
+    'No take-backs.',
+  ],
+  startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+  icon: 'meteor/icon',
+  knight: 'n',
+  engine: 'stockfish',
+  meteors: true,
+  noTakeBack: true,
+};
+
 /** In the fog, stronger levels think about several guesses of the hidden board and go with the majority. */
 export const fogGuesses = (level: number) => (level >= 7 ? 5 : level >= 4 ? 3 : 1);
 
-export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE, FOG_OF_WAR, SECRET_QUEEN, SNAIL_CHESS];
+export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE, FOG_OF_WAR, SECRET_QUEEN, SNAIL_CHESS, WILDEBEEST, ATOMIC, METEORS];
 
 export const variantById = (id: string | undefined): Variant | undefined => VARIANTS.find((v) => v.id === id);
 

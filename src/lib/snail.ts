@@ -71,7 +71,7 @@ function danger(counts: number[]): number {
 /** What the snails are about to do to `me` (negative) or to the other side (positive), in centipawns. */
 export function snailThreat(p: Position, me: Color): number {
   let total = 0;
-  for (const c of p.crushed ?? []) total += (c.color === me ? -1 : 1) * (c.type === 'k' ? CAUGHT : 0);
+  for (const c of p.destroyed ?? []) total += (c.color === me ? -1 : 1) * (c.type === 'k' ? CAUGHT : 0);
   if (kingOf(p, 'w') < 0 || kingOf(p, 'b') < 0) return total;
   for (const color of ['w', 'b'] as const) {
     const sign = color === me ? -1 : 1;

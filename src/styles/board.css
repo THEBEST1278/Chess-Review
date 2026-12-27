@@ -207,6 +207,14 @@
   background-image: url('/pieces/frog/bF.svg') !important;
 }
 
+/* Wildebeest variant: the same trick. */
+.board.board-wildebeests .cg-wrap piece.knight.white {
+  background-image: url('/pieces/wildebeest/wW.svg') !important;
+}
+.board.board-wildebeests .cg-wrap piece.knight.black {
+  background-image: url('/pieces/wildebeest/bW.svg') !important;
+}
+
 /* Russian Roulette: the bang on the square where a piece blew up. */
 .board-boom {
   position: absolute;
@@ -251,4 +259,34 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .board-snail { transition: none; }
+}
+
+/* Atomic: the blast covers the neighbouring squares. */
+.board-boom-big {
+  width: 37.5%;
+  height: 37.5%;
+  margin: -12.5% 0 0 -12.5%;
+  font-size: 27cqw;
+}
+
+/* Meteors: falls onto its square, then .board-boom takes over. */
+.board-meteor {
+  position: absolute;
+  z-index: 5;
+  width: 12.5%;
+  height: 12.5%;
+  display: grid;
+  place-items: center;
+  font-size: 11cqw;
+  line-height: 1;
+  pointer-events: none;
+  animation: meteor 0.7s ease-in forwards;
+}
+@keyframes meteor {
+  from { transform: translate(400%, -500%) scale(1.6); opacity: 0; }
+  30% { opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-meteor { animation: none; }
 }

@@ -1,11 +1,12 @@
 /**
  * Rules for the variants, which chess.js can't play. A frog ('f') moves to any
- * empty square and never captures (so it attacks nothing); all other pieces
- * are normal. In Russian Roulette a moved piece may explode, written as a '*'
- * after the move ("g1f3*") so a saved game replays the same way. Checked against the engine's move generator in
+ * empty square and never captures (so it attacks nothing); a wildebeest ('w')
+ * moves like a knight or one square longer; all other pieces are normal. In Russian Roulette a moved piece may explode, written as a '*'
+ * after the move ("g1f3*") so a saved game replays the same way; a meteor is
+ * written as the square it hit ("g1f3@d5"). Checked against the engine's move generator in
  * tests/variants.test.ts.
  */
-import { ROULETTE, SNAIL_EVERY } from '../config/variants';
+import { METEOR_GAP, ROULETTE, SNAIL_EVERY } from '../config/variants';
 import type { PlayResult } from './play';
 import type { Ply } from './pgn';
 import type { Color } from './types';
@@ -13,11 +14,15 @@ import type { Color } from './types';
 /** How a variant differs from normal chess. */
 export interface Rules {
   /** What stands in the knight's place, for promotions. */
-  knight: 'n' | 'f';
+  knight: 'n' | 'f' | 'w';
   /** No check or mate: the king may be left hanging, and capturing it wins. */
   kingCapture?: boolean;
   /** Immortal snails ('l' in a FEN) crawl toward the enemy king and crush whatever they reach. */
   snails?: boolean;
+  /** Every capture blows up everything around it but pawns; blowing up the enemy king wins. */
+  atomic?: boolean;
+  /** Now and then a meteor destroys whatever is on a random square. */
+  meteors?: boolean;
 }
 
 /** `secret` marks a queen still disguised as a pawn ('s' in a FEN). */
@@ -33,11 +38,11 @@ export interface Position {
   halfmove: number;
   fullmove: number;
   rules: Rules;
-  /** What the snails crushed, if they crawled just before this position. */
-  crushed?: Crushed[];
+  /** Pieces the snails crushed, or that blew up, just before this position. */
+  destroyed?: Destroyed[];
 }
 
-export interface Crushed {
+export interface Destroyed {
   type: string;
   color: Color;
   square: number;
@@ -58,7 +63,8 @@ const DIAGONAL = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 const ALL = [...ORTHOGONAL, ...DIAGONAL];
 const KNIGHT = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
 const RAYS: Record<string, number[][]> = { r: ORTHOGONAL, b: DIAGONAL, q: ALL };
-const STEPS: Record<string, number[][]> = { n: KNIGHT, k: ALL };
+const CAMEL = [[1, 3], [3, 1], [-1, 3], [-3, 1], [1, -3], [3, -1], [-1, -3], [-3, -1]];
+const STEPS: Record<string, number[][]> = { n: KNIGHT, w: [...KNIGHT, ...CAMEL], k: ALL };
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 const at = (file: number, rank: number) => (file < 0 || file > 7 || rank < 0 || rank > 7 ? -1 : rank * 8 + file);
@@ -134,11 +140,17 @@ export function attacked(board: Position['board'], square: number, by: Color): b
 
 export const kingOf = (p: Position, color: Color) => p.board.findIndex((x) => x?.type === 'k' && x.color === color);
 
+/** Would `color`'s king be in check on this square? In atomic, a king next to the other king can't be touched. */
+function threatened(p: Position, square: number, color: Color): boolean {
+  if (p.rules.atomic && distance(square, kingOf(p, other(color))) <= 1) return false;
+  return attacked(p.board, square, other(color));
+}
+
 /** Always false when kings can be captured: then there is no such thing as check. */
 export function inCheck(p: Position, color: Color = p.turn): boolean {
   if (p.rules.kingCapture) return false;
   const king = kingOf(p, color);
-  return king >= 0 && attacked(p.board, king, other(color));
+  return king >= 0 && threatened(p, king, color);
 }
 
 /** Moves by piece movement alone, ignoring checks. */
@@ -189,10 +201,9 @@ export function pseudoMoves(p: Position): VariantMove[] {
 
   // Castling: nothing in between, and the king never on or through an attacked square.
   const home = us === 'w' ? 0 : 56;
-  const them = other(us);
   const empty = (...files: number[]) => files.every((f) => !p.board[home + f]);
   // (With king capture there are no checks, so castling through an attack is allowed.)
-  const safe = (...files: number[]) => p.rules.kingCapture || files.every((f) => !attacked(p.board, home + f, them));
+  const safe = (...files: number[]) => p.rules.kingCapture || files.every((f) => !threatened(p, home + f, us));
   const right = (side: string) => p.castling.includes(us === 'w' ? side.toUpperCase() : side);
   if (right('k') && empty(5, 6) && safe(4, 5, 6)) moves.push({ from: home + 4, to: home + 6, piece: 'k' });
   if (right('q') && empty(1, 2, 3) && safe(4, 3, 2)) moves.push({ from: home + 4, to: home + 2, piece: 'k' });
@@ -241,7 +252,7 @@ function movePiece(p: Position, m: VariantMove): Position {
   const lost = (CASTLING_SQUARES[m.from] ?? '') + (CASTLING_SQUARES[m.to] ?? '');
   return {
     ...p,
-    crushed: undefined,
+    destroyed: undefined,
     board,
     turn: other(p.turn),
     castling: [...p.castling].filter((c) => !lost.includes(c)).join(''),
@@ -255,7 +266,27 @@ const crawlsAfter = (p: Position) => !!p.rules.snails && p.turn === 'b' && p.ful
 
 export function applyMove(p: Position, m: VariantMove): Position {
   const next = movePiece(p, m);
+  if (p.rules.atomic && m.captured) return blast(next, m);
   return crawlsAfter(p) ? crawl(next) : next;
+}
+
+/** Atomic: the capture `m` just played blows up, taking every neighbouring piece but pawns with it. */
+function blast(next: Position, m: VariantMove): Position {
+  const us = other(next.turn);
+  const board = next.board.slice();
+  const destroyed: Destroyed[] = [
+    { type: m.captured!, color: next.turn, square: m.to },
+    { type: m.piece, color: us, square: m.to },
+  ];
+  board[m.to] = null;
+  let lost = '';
+  board.forEach((x, square) => {
+    if (!x || x.type === 'p' || distance(square, m.to) > 1) return;
+    destroyed.push({ type: x.type, color: x.color, square });
+    board[square] = null;
+    lost += CASTLING_SQUARES[square] ?? '';
+  });
+  return { ...next, board, destroyed, castling: [...next.castling].filter((c) => !lost.includes(c)).join('') };
 }
 
 const distance = (a: number, b: number) => Math.max(Math.abs((a % 8) - (b % 8)), Math.abs(Math.floor(a / 8) - Math.floor(b / 8)));
@@ -288,19 +319,19 @@ export function snails(p: Position): { color: Color; square: number; next: numbe
 /** Both snails move a square toward the enemy king, crushing anything there, friend or foe. */
 function crawl(p: Position): Position {
   const board = p.board.slice();
-  const crushed: Crushed[] = [];
+  const destroyed: Destroyed[] = [];
   let lost = '';
   for (const { color, square, next } of snails(p)) {
     if (next === square) continue;
     const victim = board[next];
-    if (victim) crushed.push({ type: victim.type, color: victim.color, square: next });
+    if (victim) destroyed.push({ type: victim.type, color: victim.color, square: next });
     board[square] = null;
     board[next] = { type: 'l', color };
     lost += CASTLING_SQUARES[next] ?? '';
   }
   // En passant is off if a snail now sits on the pawn or the square behind it.
   const ep = p.ep !== null && !board[p.ep] && board[p.ep + (p.turn === 'w' ? -8 : 8)]?.type === 'p' ? p.ep : null;
-  return { ...p, board, ep, crushed, castling: [...p.castling].filter((c) => !lost.includes(c)).join(''), halfmove: crushed.length ? 0 : p.halfmove };
+  return { ...p, board, ep, destroyed, castling: [...p.castling].filter((c) => !lost.includes(c)).join(''), halfmove: destroyed.length ? 0 : p.halfmove };
 }
 
 /** Full moves until the snails crawl, counting the current one. */
@@ -308,13 +339,20 @@ export const crawlsIn = (p: Position) => ((SNAIL_EVERY - (p.fullmove % SNAIL_EVE
 
 export function legalMoves(p: Position): VariantMove[] {
   if (p.rules.kingCapture) return kingOf(p, p.turn) < 0 ? [] : pseudoMoves(p);
-  if (p.rules.snails && (kingOf(p, 'w') < 0 || kingOf(p, 'b') < 0)) return [];
+  if ((p.rules.snails || p.rules.atomic) && (kingOf(p, 'w') < 0 || kingOf(p, 'b') < 0)) return [];
+  if (p.rules.atomic) {
+    return pseudoMoves(p).filter((m) => {
+      const next = applyMove(p, m);
+      // Never blow up your own king; blowing up the other one beats any check.
+      return kingOf(next, p.turn) >= 0 && (kingOf(next, next.turn) < 0 || !inCheck(next, p.turn));
+    });
+  }
   // With snails about to crawl, the king must be safe both before and after they do.
   return pseudoMoves(p).filter((m) => !inCheck(movePiece(p, m), p.turn) && !(crawlsAfter(p) && inCheck(applyMove(p, m), p.turn)));
 }
 
-function san(m: VariantMove, legal: VariantMove[], next: Position, exploded: boolean): string {
-  const suffix = (exploded ? '💥' : '') + (next.crushed?.length ? '🐌' : '') + (inCheck(next) ? (legalMoves(next).length ? '+' : '#') : '');
+function san(m: VariantMove, legal: VariantMove[], next: Position, mark: string): string {
+  const suffix = mark + (inCheck(next) ? (legalMoves(next).length ? '+' : '#') : '');
   if (m.piece === 'k' && Math.abs(m.to - m.from) === 2) return (m.to > m.from ? 'O-O' : 'O-O-O') + suffix;
   const from = squareName(m.from);
   const to = squareName(m.to);
@@ -359,6 +397,31 @@ export function pullTrigger(game: VariantGame, uci: string, rng: () => number): 
   return rng() < ROULETTE.chance ? uci + '*' : uci;
 }
 
+/** Where a meteor may hit after `next` was reached: never the back ranks or a king, nor so that the side that just moved is left in check. */
+function strike(next: Position, square: number): Position | null {
+  const victim = next.board[square];
+  if (square < 8 || square > 55 || victim?.type === 'k') return null;
+  if (!victim) return next;
+  const board = next.board.slice();
+  board[square] = null;
+  const ep = next.ep !== null && square === next.ep + (next.turn === 'w' ? -8 : 8) ? null : next.ep;
+  const after: Position = { ...next, board, ep, halfmove: 0, destroyed: [{ type: victim.type, color: victim.color, square }] };
+  return inCheck(after, other(next.turn)) ? null : after;
+}
+
+/** Play a legal move and see whether a meteor falls after it: returns it with the square that's hit, if any. */
+export function watchSky(game: VariantGame, uci: string, rng: () => number): string {
+  const m = game.legal.find((x) => moveUci(x) === uci);
+  if (!m) return uci;
+  // Moves by either side since the last meteor, this one included; any gap in the range is equally likely.
+  const [min, max] = METEOR_GAP;
+  const since = game.blasts.length - game.blasts.reduce((last, b, i) => (b ? i + 1 : last), 0) + 1;
+  if (since < min || rng() >= 1 / Math.max(1, max - since + 1)) return uci;
+  const next = applyMove(game.position, m);
+  const squares = next.board.map((_, s) => s).filter((s) => strike(next, s));
+  return `${uci}@${squareName(squares[Math.min(squares.length - 1, Math.floor(rng() * squares.length))])}`;
+}
+
 export interface VariantGame {
   position: Position;
   plies: Ply[];
@@ -366,12 +429,14 @@ export interface VariantGame {
   result: PlayResult | null;
   /** Pieces each side has lost to explosions. */
   lost: Record<Color, number>;
-  /** Set if the last move exploded: the board just before the bang. */
+  /** Set if the last move ended in a bang: the board just before it. */
   landed: Position | null;
   /** The game since the last explosion, for engines that don't know about them. */
   since: { fen: string; moves: string[] };
-  /** What the snails crushed after each ply. */
-  crushed: Crushed[][];
+  /** For each ply, where something blew up or a meteor hit, if anywhere. */
+  blasts: (string | null)[];
+  /** For each ply, the pieces snails crushed or that a blast or meteor took. */
+  destroyed: Destroyed[][];
 }
 
 /** Replay a game from its start. Throws on an illegal move. */
@@ -379,7 +444,8 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
   let position = parseFen(startFen, rules);
   const lost = { w: 0, b: 0 };
   let landed: Position | null = null;
-  const crushed: Crushed[][] = [];
+  const destroyed: Destroyed[][] = [];
+  const blasts: (string | null)[] = [];
   let since: VariantGame['since'] = { fen: startFen, moves: [] };
   let legal = legalMoves(position);
   const seen = new Map<string, number>();
@@ -392,7 +458,7 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
   count();
   const plies = moves.map((played, index): Ply => {
     const exploded = played.endsWith('*');
-    const uci = exploded ? played.slice(0, -1) : played;
+    const [uci, meteor] = played.replace('*', '').split('@');
     const m = legal.find((x) => moveUci(x) === uci);
     if (!m) throw new Error(`Illegal move ${uci}`);
     let next = applyMove(position, m);
@@ -409,11 +475,22 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
       next = after;
       since = { fen: toFen(next), moves: [] };
     }
+    if (rules.atomic && m.captured) landed = movePiece(position, m);
+    if (meteor) {
+      const after = strike(next, squareIndex(meteor));
+      if (!after) throw new Error(`A meteor can't hit ${meteor}`);
+      landed = next;
+      next = after;
+      since = { fen: toFen(next), moves: [] };
+    }
+    destroyed.push(next.destroyed ?? []);
+    blasts.push(meteor ?? (landed ? squareName(m.to) : null));
+    const mark = meteor ? '☄️' : landed ? '💥' : next.destroyed?.length ? '🐌' : '';
     const ply: Ply = {
       index,
       moveNumber: position.fullmove,
       color: position.turn,
-      san: san(m, legal, next, exploded),
+      san: san(m, legal, next, mark),
       uci,
       from: squareName(m.from),
       to: squareName(m.to),
@@ -423,7 +500,6 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
       fenBefore: toFen(position),
       fenAfter: toFen(next),
     };
-    crushed.push(next.crushed ?? []);
     position = next;
     legal = legalMoves(position);
     count();
@@ -434,9 +510,9 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
   if (rules.kingCapture && kingOf(position, position.turn) < 0) {
     const winner = other(position.turn);
     result = { result: winner === 'w' ? '1-0' : '0-1', winner, reason: 'king-capture' };
-  } else if (rules.snails && (kingOf(position, 'w') < 0 || kingOf(position, 'b') < 0)) {
+  } else if ((rules.snails || rules.atomic) && (kingOf(position, 'w') < 0 || kingOf(position, 'b') < 0)) {
     const winner = kingOf(position, 'w') >= 0 ? 'w' : kingOf(position, 'b') >= 0 ? 'b' : null;
-    result = { result: winner === 'w' ? '1-0' : winner === 'b' ? '0-1' : '1/2-1/2', winner, reason: 'snail' };
+    result = { result: winner === 'w' ? '1-0' : winner === 'b' ? '0-1' : '1/2-1/2', winner, reason: rules.atomic ? 'explosion' : 'snail' };
   } else if (!legal.length && inCheck(position)) {
     const winner = other(position.turn);
     result = { result: winner === 'w' ? '1-0' : '0-1', winner, reason: 'checkmate' };
@@ -444,7 +520,7 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
     const reason = !legal.length ? 'stalemate' : deadPosition(position) ? 'insufficient' : repeats >= 3 ? 'repetition' : position.halfmove >= 100 ? 'fifty-move' : null;
     if (reason) result = { result: '1/2-1/2', winner: null, reason };
   }
-  return { position, plies, legal, result, lost, landed, since, crushed };
+  return { position, plies, legal, result, lost, landed, since, destroyed, blasts };
 }
 
 /** A normal starting position in which one random pawn per side is secretly a queen. */

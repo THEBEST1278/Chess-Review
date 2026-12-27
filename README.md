@@ -96,7 +96,8 @@ random legal move. All of these numbers are in **`src/config/play.ts`**.
   random pawn per side is a queen in disguise until it moves or checks like one; Stockfish is
   told yours is a pawn. **Snail Chess**: each side's
   immortal snail crawls toward the enemy king every three moves; `src/lib/snail.ts` tells
-  Stockfish what they are up to. Variants are listed in `src/config/variants.ts`; their rules are in
+  Stockfish what they are up to. **Wildebeest**: knights that can also jump 3+1. **Atomic**:
+  captures explode. **Meteors**: every 2 to 3 moves one destroys a random square. Variants are listed in `src/config/variants.ts`; their rules are in
   `src/lib/variantRules.ts`, checked against the engine by the tests.
 
 ## Tuning classifications

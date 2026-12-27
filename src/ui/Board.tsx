@@ -43,17 +43,29 @@ interface Props {
   /** Changes on every navigation so the badge animation replays. */
   plyKey: number | string;
   movable?: Movable;
-  /** Draw knights as frogs, which can premove to any square and are promoted to with 'f'. */
-  frogs?: boolean;
+  /** Draw knights as another piece, with its own premoves and promotion letter. */
+  knight?: 'n' | 'f' | 'w';
   /** Squares covered in fog. */
   fog?: string[];
   /** Square to show an explosion on. */
   explosion?: string;
+  /** The explosion takes the squares around it too. */
+  bigExplosion?: boolean;
+  /** Square a meteor is about to hit. */
+  meteor?: string;
   /** Snails on the board, and where each crawls next if that is about to happen. */
   snails?: { color: 'w' | 'b'; square: string; next?: string }[];
 }
 
 const ALL_SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r) as Key));
+
+const KNIGHT_NAMES = { n: 'knight', f: 'frog', w: 'wildebeest' };
+
+/** A knight's jump, or one square longer. */
+function wildebeestReaches(from: string, to: string): boolean {
+  const [short, long] = [from.charCodeAt(0) - to.charCodeAt(0), Number(from[1]) - Number(to[1])].map(Math.abs).sort((a, b) => a - b);
+  return short === 1 && (long === 2 || long === 3);
+}
 
 const brushes: Record<string, DrawBrush> = {
   green: { key: 'g', color: '#15781B', opacity: 1, lineWidth: 10 },
@@ -87,7 +99,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false, fog, explosion, snails }: Props) {
+export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, knight = 'n', fog, explosion, bigExplosion = false, meteor, snails }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -166,19 +178,19 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
       animation: { enabled: prefs.animation !== 'off', duration: ANIMATION_MS[prefs.animation] },
       highlight: { lastMove: prefs.highlightLastMove, check: true, custom: new Map(fog?.map((s) => [s as Key, 'fog'])) },
     });
-    // Chessground works out premoves itself, but would give a frog a knight's.
+    // Chessground works out premoves itself, but would give a frog or wildebeest a knight's.
     // Only while waiting: it would draw these on our own turn too.
     cg.state.premovable.customDests = undefined;
-    if (frogs && turn !== movable?.color) {
+    if (knight !== 'n' && turn !== movable?.color) {
       const dests = new Map<Key, Key[]>();
-      dests.get = (key) => (cg.state.pieces.get(key)?.role === 'knight' ? ALL_SQUARES.filter((s) => s !== key) : premove(cg.state, key));
+      dests.get = (key) => (cg.state.pieces.get(key)?.role === 'knight' ? ALL_SQUARES.filter((s) => s !== key && (knight === 'f' || wildebeestReaches(key, s))) : premove(cg.state, key));
       cg.state.premovable.customDests = dests;
     }
     cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
     // Our turn again: fire the queued premove (chessground drops it if it is no longer legal).
     if (!premoveOn) cg.cancelPremove();
     else if (turn === movable?.color) cg.playPremove();
-  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn, fog?.join()]);
+  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn, fog?.join(), knight]);
 
   const choosePromotion = (piece: string | null) => {
     const p = pending;
@@ -201,11 +213,12 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
 
   const badgeSquare = lastMove?.[1];
   const pos = badgeSquare ? squarePosition(badgeSquare, orientation) : null;
+  const fall = meteor ? squarePosition(meteor, orientation) : null;
   const boom = explosion ? squarePosition(explosion, orientation) : null;
   const tint = classification ? withAlpha(CLASS_COLORS[classification], 0.42) : 'rgba(255, 214, 102, 0.35)';
 
   return (
-    <div class={`board ${movable?.color ? 'board-movable' : ''} ${frogs ? 'board-frogs' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
+    <div class={`board ${movable?.color ? 'board-movable' : ''} ${knight === 'f' ? 'board-frogs' : knight === 'w' ? 'board-wildebeests' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
       <div ref={el} class="board-cg" />
       {pos && classification && prefs.badges && (
         <div
@@ -227,15 +240,20 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
         ];
       })}
       {boom && (
-        <div key={`boom-${plyKey}`} class="board-boom" aria-hidden="true" style={{ left: `${boom.col * 12.5}%`, top: `${boom.row * 12.5}%` }}>
+        <div key={`boom-${plyKey}`} class={`board-boom ${bigExplosion ? 'board-boom-big' : ''}`} aria-hidden="true" style={{ left: `${boom.col * 12.5}%`, top: `${boom.row * 12.5}%` }}>
           💥
+        </div>
+      )}
+      {fall && (
+        <div key={`meteor-${plyKey}`} class="board-meteor" aria-hidden="true" style={{ left: `${fall.col * 12.5}%`, top: `${fall.row * 12.5}%` }}>
+          ☄️
         </div>
       )}
       {pending && (
         <div class="promo-backdrop" onClick={() => choosePromotion(null)}>
           <div class="promo cg-wrap" role="dialog" aria-label="Promote to" onClick={(e) => e.stopPropagation()}>
             {PROMOTION_PIECES.map(([letter, role]) => (
-              <button key={letter} type="button" class="promo-btn" onClick={() => choosePromotion(frogs && letter === 'n' ? 'f' : letter)} aria-label={`Promote to ${frogs && letter === 'n' ? 'frog' : role}`}>
+              <button key={letter} type="button" class="promo-btn" onClick={() => choosePromotion(letter === 'n' ? knight : letter)} aria-label={`Promote to ${letter === 'n' ? KNIGHT_NAMES[knight] : role}`}>
                 {/* chessground's <piece> element, so its piece-set CSS draws the icon */}
                 {h('piece', { class: `${role} ${pending.color}` })}
               </button>
