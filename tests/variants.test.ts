@@ -1,16 +1,18 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { seededRng } from '../src/lib/botpick';
-import { FOG_OF_WAR, FROGS } from '../src/config/variants';
+import { FOG_OF_WAR, FROGS, SECRET_QUEEN } from '../src/config/variants';
 import { foggedSan, foggedView, guessPosition, visibleSquares, vote } from '../src/lib/fog';
 import {
   applyMove,
+  disguise,
   legalMoves,
   moveUci,
   parseFen as parse,
   pseudoMoves,
   pullTrigger,
   replayVariant as replay,
+  secretQueenStart,
   squareName,
   toFen,
   type Position,
@@ -182,6 +184,72 @@ describe('fog of war', () => {
   it('takes the majority vote', () => {
     expect(vote(['a2a3', 'e2e4', 'e2e4'])).toBe('e2e4');
     expect(vote(['a2a3', 'e2e4'])).toBe('a2a3');
+  });
+});
+
+describe('secret queen', () => {
+  const START_D = 'rnbqkbnr/pppppsp1/7p/8/8/8/PPPSPPPP/RNBQKBNR w KQkq - 0 1';
+  const play = (moves: string[], fen = START_D) => replayVariant(fen, moves, SECRET_QUEEN);
+  const board = (g: { position: Position }) => toFen(g.position).split(' ')[0];
+
+  it('deals every pawn evenly, one per side', () => {
+    const counts = Array(8).fill(0);
+    for (let i = 0; i < 80; i++) counts[secretQueenStart(() => i / 80).split(' ')[0].split('/')[6].indexOf('S')]++;
+    expect(counts).toEqual(Array(8).fill(10));
+    expect(secretQueenStart(() => 0.999)).toBe('rnbqkbnr/ppppppps/8/8/8/8/PPPPPPPS/RNBQKBNR w KQkq - 0 1');
+  });
+  it('moves exactly like a queen', () => {
+    const list = (fen: string) => legalMoves(parseFen(fen, N)).map(moveUci).sort();
+    expect(list(START_D)).toEqual(list(START_D.replace('S', 'Q')));
+    expect(list(START_D)).toContain('d2h6');
+  });
+  it('keeps its disguise on pawn moves and drops it on queen moves', () => {
+    const quiet = play(['d2d4']);
+    expect(board(quiet)).toContain('/3S4/');
+    expect(quiet.plies[0]).toMatchObject({ san: 'd4', piece: 'p' });
+    expect(quiet.position.ep).not.toBeNull(); // a real pawn could be taken en passant, so this can too
+    const loud = play(['d2h6']);
+    expect(board(loud)).not.toContain('S');
+    expect(loud.plies[0].san).toBe('Qxh6');
+  });
+  it('a check no pawn could give exposes it, a pawn check does not', () => {
+    const line = play(['d5d6'], '3k4/8/8/3S4/8/8/8/4K3 w - - 0 1');
+    expect(board(line)).toContain('Q');
+    expect(line.plies[0].san).toBe('Qd6+');
+    const pawn = play(['d5d6'], '8/4k3/8/3S4/8/8/8/4K3 w - - 0 1');
+    expect(board(pawn)).toContain('S');
+    expect(pawn.plies[0].san).toBe('d6+');
+  });
+  it('notation never hints at it', () => {
+    const g = play(['a4d4'], '7k/8/8/8/Q7/8/3S4/K7 w - - 0 1');
+    expect(g.plies[0].san).toBe('Qd4+');
+  });
+  it('is exposed on the last rank, where a pawn would promote', () => {
+    expect(board(play(['d7d8'], '8/3S3k/8/8/8/8/8/K7 w - - 0 1'))).toContain('Q');
+  });
+  it('can be taken en passant like a pawn', () => {
+    const g = play(['d2d4', 'e4d3'], '8/7k/8/8/4p3/8/3S4/K7 w - - 0 1');
+    expect(board(g)).toBe('8/7k/8/8/8/3p4/8/K7');
+    expect(g.plies[1].captured).toBe('q');
+  });
+  it('the engine sees its own secret queen and takes yours for a pawn', () => {
+    const fen = play(['d2d4']).since.fen;
+    expect(disguise(fen, 'b').split(' ')[0]).toBe('rnbqkbnr/pppppqp1/7p/8/3P4/8/PPP1PPPP/RNBQKBNR');
+    expect(disguise(fen).split(' ')[0]).not.toMatch(/s/i);
+  });
+  it('real moves are always among those the engine considers, apart from hidden checks', () => {
+    const rng = seededRng(3);
+    for (let game = 0; game < 15; game++) {
+      const start = secretQueenStart(rng);
+      const moves: string[] = [];
+      let g = play([], start);
+      for (let i = 0; i < 50 && !g.result; i++) {
+        const seen = legalMoves(parseFen(disguise(toFen(g.position), g.position.turn), N)).map(moveUci);
+        expect(seen).toEqual(expect.arrayContaining(g.legal.map(moveUci)));
+        moves.push(moveUci(g.legal[Math.floor(rng() * g.legal.length)]));
+        g = play(moves, start);
+      }
+    }
   });
 });
 

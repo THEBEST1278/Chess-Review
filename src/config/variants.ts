@@ -16,6 +16,8 @@ export interface Variant extends Rules {
   roulette?: boolean;
   /** Both sides only see the squares their pieces reach. */
   fog?: boolean;
+  /** One pawn per side is secretly a queen; each game has its own starting position. */
+  secretQueen?: boolean;
   /** Where taking a move back would undo bad luck or give free information. */
   noTakeBack?: boolean;
 }
@@ -83,10 +85,30 @@ export const FOG_OF_WAR: Variant = {
   noTakeBack: true,
 };
 
+export const SECRET_QUEEN: Variant = {
+  id: 'secret',
+  name: 'Secret Queen',
+  tagline: 'One of your pawns is a queen. Which one?',
+  howTo: [
+    'One random pawn on each side is secretly a queen. It looks like any other pawn.',
+    'You’re not told which one is yours. You’ll know when you see it can move like a queen.',
+    'It keeps its disguise as long as it moves like a pawn. A queen move, or a check no pawn could give, exposes it.',
+    'Stockfish isn’t told about yours either: to it, that’s a pawn until it’s exposed.',
+    'Everything else is normal chess. If your king can’t go somewhere for no clear reason, be suspicious.',
+    'No take-backs.',
+  ],
+  startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+  icon: 'secret/icon',
+  knight: 'n',
+  engine: 'stockfish',
+  secretQueen: true,
+  noTakeBack: true,
+};
+
 /** In the fog, stronger levels think about several guesses of the hidden board and go with the majority. */
 export const fogGuesses = (level: number) => (level >= 7 ? 5 : level >= 4 ? 3 : 1);
 
-export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE, FOG_OF_WAR];
+export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE, FOG_OF_WAR, SECRET_QUEEN];
 
 export const variantById = (id: string | undefined): Variant | undefined => VARIANTS.find((v) => v.id === id);
 

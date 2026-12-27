@@ -11,7 +11,7 @@ import { appendUserMove, botName, buildPlayPgn, describeResult, detectResult, re
 import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
 import { save } from '../lib/storage';
 import type { Color } from '../lib/types';
-import { moveUci, pullTrigger, replayVariant, squareName, toFen, type Position, type VariantGame } from '../lib/variantRules';
+import { disguise, moveUci, parseFen, pullTrigger, replayVariant, squareName, toFen, type Position, type VariantGame } from '../lib/variantRules';
 import { Board } from './Board';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
@@ -27,6 +27,8 @@ export interface SavedGame {
   startedAt: number;
   /** Variant id; normal chess when missing. */
   variant?: string;
+  /** Starting position, if the variant deals a new one each game. */
+  startFen?: string;
 }
 
 export const SAVED_GAME_KEY = 'playGame';
@@ -68,8 +70,8 @@ interface GameView {
   variantGame?: VariantGame;
 }
 
-/** The board draws frogs in place of knights. */
-const boardFen = (p: Position) => toFen(p).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N'));
+/** The board draws frogs in place of knights, and secret queens as pawns. */
+const boardFen = (p: Position) => disguise(toFen(p)).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N'));
 
 const PIECE_NAMES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 /** How long an exploding piece stands on its new square first. */
@@ -77,8 +79,8 @@ const FUSE_MS = 350;
 /** How long the explosion gets before Stockfish replies. */
 const BANG_MS = 800;
 
-function viewGame(moves: string[], variant: Variant | undefined): GameView {
-  if (!variant) {
+function viewGame(moves: string[], variant: Variant | undefined, startFen = variant?.startFen): GameView {
+  if (!variant || !startFen) {
     const chess = replay(START, moves);
     const fen = chess.fen();
     return {
@@ -91,7 +93,7 @@ function viewGame(moves: string[], variant: Variant | undefined): GameView {
       isPromotion: (from, to) => isPromotion(fen, from, to),
     };
   }
-  const game = replayVariant(variant.startFen, moves, variant);
+  const game = replayVariant(startFen, moves, variant);
   const dests = new Map<string, string[]>();
   for (const m of game.legal) {
     const from = squareName(m.from);
@@ -110,13 +112,30 @@ function viewGame(moves: string[], variant: Variant | undefined): GameView {
   };
 }
 
+/** What to announce about secret queens: one exposed by the last move, and at the end which pawns they were. */
+function secretQueenNews(last: Ply | undefined, you: Color, startFen: string | null | undefined): string[] {
+  const news: string[] = [];
+  const has = (fen: string, c: Color) => fen.split(' ')[0].includes(c === 'w' ? 'S' : 's');
+  for (const c of ['w', 'b'] as const) {
+    if (!last || !has(last.fenBefore, c) || has(last.fenAfter, c)) continue;
+    const taken = last.color !== c;
+    if (c === you) news.push(taken ? '👑 Stockfish just took your secret queen!' : '👑 Your secret queen is out!');
+    else news.push(taken ? '👑 That pawn was Stockfish’s secret queen!' : '👑 That was no pawn: Stockfish’s secret queen!');
+  }
+  if (startFen) {
+    const file = (c: Color) => 'abcdefgh'[parseFen(startFen, { knight: 'n' }).board.findIndex((x) => x?.secret && x.color === c) % 8];
+    news.push(`👑 Secret queens: your ${file(you)}-pawn, Stockfish’s ${file(you === 'w' ? 'b' : 'w')}-pawn.`);
+  }
+  return news;
+}
+
 /** Is this saved game still going? False if it is over, never started, or corrupt. */
 export function isUnfinished(g: SavedGame | null): g is SavedGame {
   try {
     if (!g || g.resigned || !Array.isArray(g.moves) || !g.moves.length) return false;
     const variant = variantById(g.variant);
     if (g.variant && !variant) return false;
-    return !viewGame(g.moves, variant).result;
+    return !viewGame(g.moves, variant, g.startFen).result;
   } catch {
     return false;
   }
@@ -135,7 +154,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const variant = variantById(initial.variant);
   const engine = variant?.engine === 'fairy' ? variantEngine(variant.id) : flavor;
 
-  const view = useMemo(() => viewGame(moves, variant), [moves]);
+  const view = useMemo(() => viewGame(moves, variant, initial.startFen), [moves]);
   const { fen, plies, turn, variantGame } = view;
   /** In Russian Roulette, decide whether the moved piece explodes. */
   const fire = (uci: string) => (variant?.roulette && variantGame ? pullTrigger(variantGame, uci, Math.random) : uci);
@@ -176,7 +195,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         // In the fog Stockfish gets a guess made from what its own pieces have seen, never the real board.
         const guess = variant?.fog && toFen(guessPosition(variant.startFen, plies, turn, variant, Math.random));
         const res = await getInteractiveEngine(engine).search({
-          startFen: guess || (variantGame?.since.fen ?? START),
+          startFen: guess || (variantGame ? disguise(variantGame.since.fen, turn) : START),
           moves: guess ? [] : (variantGame?.since.moves ?? moves),
           depth: level.depth,
           multiPv: level.multiPv,
@@ -248,6 +267,9 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         💥 {variantGame.lost[c]}/{ROULETTE.maxPerSide}
       </span>
     );
+  // Once the game is over, secret queens that were never exposed show themselves.
+  const secretsOut = variant?.secretQueen && variantGame && result ? disguise(disguise(toFen(variantGame.position), 'w'), 'b') : null;
+  const secretNews = variant?.secretQueen ? secretQueenNews(last, you, result && initial.startFen) : [];
   const bang = !landed && variantGame?.landed && last && `💥 ${last.color === you ? 'Your' : 'Stockfish’s'} ${PIECE_NAMES[last.promotion ?? last.piece]} exploded!`;
 
   const opponent = (
@@ -294,7 +316,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         <div class="board-row">
           <Board
             // Until the bang it is never your turn, so premoves still queue.
-            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fogged ? boardFen(fogged.position) : fen}
+            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fogged ? boardFen(fogged.position) : secretsOut ? secretsOut : fen}
             orientation={orientation}
             lastMove={lastMove}
             fog={hidden ?? undefined}
@@ -327,6 +349,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
       <section class="side">
         <div class={`card play-status ${outcome ? 'outcome-' + outcome : ''}`} aria-live="polite">
           {bang && <strong class="boom-text">{bang}</strong>}
+          {secretNews.map((n) => (
+            <strong key={n} class="secret-text">
+              {n}
+            </strong>
+          ))}
           {result ? (
             <>
               <span class="play-result">{outcome === 'win' ? 'You won!' : outcome === 'loss' ? 'Stockfish won' : 'Draw'}</span>

@@ -12,6 +12,8 @@ import {
   type ChessComGame,
 } from '../lib/chesscom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
+import { secretQueenStart } from '../lib/variantRules';
+import { variantById } from '../config/variants';
 import { load, save } from '../lib/storage';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { Friend, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
@@ -273,7 +275,15 @@ export function App() {
                 if (g) startPlay(g);
               },
               savedVariantGame: tab === 'play' && playMode === 'variants' ? unfinishedGame(SAVED_VARIANT_KEY) : null,
-              onPlayVariant: (variant, color, level) => startPlay({ variant, color, level, moves: [], resigned: false, startedAt: Date.now() }),
+              onPlayVariant: (variant, color, level) => startPlay({
+                  variant,
+                  startFen: variantById(variant)?.secretQueen ? secretQueenStart(Math.random) : undefined,
+                  color,
+                  level,
+                  moves: [],
+                  resigned: false,
+                  startedAt: Date.now(),
+                }),
               onResumeVariant: () => {
                 const g = unfinishedGame(SAVED_VARIANT_KEY);
                 if (g) startPlay(g);

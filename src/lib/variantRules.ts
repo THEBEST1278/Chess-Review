@@ -18,7 +18,8 @@ export interface Rules {
   kingCapture?: boolean;
 }
 
-type Piece = { type: string; color: Color };
+/** `secret` marks a queen still disguised as a pawn ('s' in a FEN). */
+type Piece = { type: string; color: Color; secret?: boolean };
 
 export interface Position {
   /** 64 squares, a1 = 0, h8 = 63. */
@@ -38,6 +39,8 @@ export interface VariantMove {
   piece: string;
   captured?: string;
   promotion?: string;
+  /** Made by a queen disguised as a pawn. */
+  secret?: boolean;
 }
 
 const ORTHOGONAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -60,7 +63,11 @@ export function parseFen(fen: string, rules: Rules): Position {
     let file = 0;
     for (const ch of row) {
       if (/\d/.test(ch)) file += Number(ch);
-      else board[at(file++, 7 - i)] = { type: ch.toLowerCase(), color: ch === ch.toLowerCase() ? 'b' : 'w' };
+      else {
+        const type = ch.toLowerCase();
+        const color = ch === type ? 'b' : 'w';
+        board[at(file++, 7 - i)] = type === 's' ? { type: 'q', color, secret: true } : { type, color };
+      }
     }
   });
   return {
@@ -85,7 +92,8 @@ export function toFen(p: Position): string {
         empty++;
         continue;
       }
-      row += (empty || '') + (x.color === 'w' ? x.type.toUpperCase() : x.type);
+      const letter = x.secret ? 's' : x.type;
+      row += (empty || '') + (x.color === 'w' ? letter.toUpperCase() : letter);
       empty = 0;
     }
     rows.push(row + (empty || ''));
@@ -131,7 +139,7 @@ export function pseudoMoves(p: Position): VariantMove[] {
     if (!x || x.color !== us) return;
     const file = from % 8;
     const rank = Math.floor(from / 8);
-    const add = (to: number) => moves.push({ from, to, piece: x.type, captured: p.board[to]?.type });
+    const add = (to: number) => moves.push({ from, to, piece: x.type, captured: p.board[to]?.type, ...(x.secret && { secret: true }) });
     if (x.type === 'f') {
       p.board.forEach((target, to) => !target && add(to));
     } else if (x.type === 'p') {
@@ -150,7 +158,7 @@ export function pseudoMoves(p: Position): VariantMove[] {
         const to = at(file + df, rank + up);
         if (to < 0) continue;
         if (p.board[to] && p.board[to]!.color !== us) pawn(to, p.board[to]!.type);
-        else if (to === p.ep) pawn(to, 'p');
+        else if (to === p.ep) pawn(to, p.board[at(file + df, rank)]?.type);
       }
     } else if (STEPS[x.type]) {
       for (const [df, dr] of STEPS[x.type]) {
@@ -184,10 +192,34 @@ export function pseudoMoves(p: Position): VariantMove[] {
 /** Corner and king squares whose first move or capture ends a castling right. */
 const CASTLING_SQUARES: Record<number, string> = { 0: 'Q', 7: 'K', 4: 'KQ', 56: 'q', 63: 'k', 60: 'kq' };
 
+/** Could a pawn have made this move? (On the last rank it would have had to promote.) */
+function looksLikePawnMove(p: Position, m: VariantMove): boolean {
+  const up = p.turn === 'w' ? 1 : -1;
+  const files = Math.abs((m.to % 8) - (m.from % 8));
+  const ranks = (Math.floor(m.to / 8) - Math.floor(m.from / 8)) * up;
+  if (m.to < 8 || m.to > 55) return false;
+  if (files === 1) return ranks === 1 && !!m.captured;
+  const home = Math.floor(m.from / 8) === (p.turn === 'w' ? 1 : 6);
+  return files === 0 && !m.captured && (ranks === 1 || (ranks === 2 && home));
+}
+
+/** Drop the disguise of any secret queen of `color` that gives check in a way no pawn could. */
+function revealCheckers(board: Position['board'], color: Color): void {
+  const king = board.findIndex((x) => x?.type === 'k' && x.color !== color);
+  board.forEach((x, s) => {
+    if (king < 0 || !x?.secret || x.color !== color) return;
+    // Everything else only blocks the way.
+    const alone = (type: string) => board.map((y, i) => (i === s ? { type, color } : y && { type: '-', color: y.color }));
+    if (attacked(alone('q'), king, color) && !attacked(alone('p'), king, color)) board[s] = { type: 'q', color };
+  });
+}
+
 export function applyMove(p: Position, m: VariantMove): Position {
   const board = p.board.slice();
   board[m.from] = null;
-  board[m.to] = { type: m.promotion ?? m.piece, color: p.turn };
+  board[m.to] = { type: m.promotion ?? m.piece, color: p.turn, ...(m.secret && looksLikePawnMove(p, m) && { secret: true }) };
+  if (board.some((x) => x?.secret)) revealCheckers(board, p.turn);
+  const pawnish = m.piece === 'p' || !!board[m.to]?.secret;
   const up = p.turn === 'w' ? 8 : -8;
   if (m.piece === 'p' && m.to === p.ep) board[m.to - up] = null;
   if (m.piece === 'k' && Math.abs(m.to - m.from) === 2) {
@@ -201,7 +233,7 @@ export function applyMove(p: Position, m: VariantMove): Position {
     board,
     turn: other(p.turn),
     castling: [...p.castling].filter((c) => !lost.includes(c)).join(''),
-    ep: m.piece === 'p' && Math.abs(m.to - m.from) === 16 ? m.from + up : null,
+    ep: pawnish && Math.abs(m.to - m.from) === 16 ? m.from + up : null,
     halfmove: m.piece === 'p' || m.captured ? 0 : p.halfmove + 1,
     fullmove: p.fullmove + (p.turn === 'b' ? 1 : 0),
   };
@@ -217,8 +249,8 @@ function san(m: VariantMove, legal: VariantMove[], next: Position, exploded: boo
   if (m.piece === 'k' && Math.abs(m.to - m.from) === 2) return (m.to > m.from ? 'O-O' : 'O-O-O') + suffix;
   const from = squareName(m.from);
   const to = squareName(m.to);
-  if (m.piece === 'p') return (m.captured ? `${from[0]}x` : '') + to + (m.promotion ? `=${m.promotion.toUpperCase()}` : '') + suffix;
-  const rivals = legal.filter((x) => x.piece === m.piece && x.to === m.to && x.from !== m.from).map((x) => squareName(x.from));
+  if (m.piece === 'p' || next.board[m.to]?.secret) return (m.captured ? `${from[0]}x` : '') + to + (m.promotion ? `=${m.promotion.toUpperCase()}` : '') + suffix;
+  const rivals = legal.filter((x) => x.piece === m.piece && x.to === m.to && x.from !== m.from && !x.secret).map((x) => squareName(x.from));
   const sameFile = rivals.some((r) => r[0] === from[0]);
   const sameRank = rivals.some((r) => r[1] === from[1]);
   const which = !rivals.length ? '' : !sameFile ? from[0] : !sameRank ? from[1] : from;
@@ -294,6 +326,8 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
     let next = applyMove(position, m);
     landed = null;
     since.moves.push(uci);
+    // With a secret queen about, engines get each position on its own (in disguise).
+    if (position.board.some((x) => x?.secret)) since = { fen: toFen(next), moves: [] };
     if (exploded) {
       const after = explode(next, m, lost[position.turn]);
       if (!after) throw new Error(`${uci} can't explode`);
@@ -310,7 +344,7 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
       uci,
       from: squareName(m.from),
       to: squareName(m.to),
-      piece: m.piece,
+      piece: next.board[m.to]?.secret ? 'p' : m.piece,
       captured: m.captured,
       promotion: m.promotion,
       fenBefore: toFen(position),
@@ -334,4 +368,18 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
     if (reason) result = { result: '1/2-1/2', winner: null, reason };
   }
   return { position, plies, legal, result, lost, landed, since };
+}
+
+/** A normal starting position in which one random pawn per side is secretly a queen. */
+export function secretQueenStart(rng: () => number): string {
+  const row = (pawn: string, queen: string) => {
+    const file = Math.min(7, Math.floor(rng() * 8));
+    return pawn.repeat(file) + queen + pawn.repeat(7 - file);
+  };
+  return `rnbqkbnr/${row('p', 's')}/8/8/8/8/${row('P', 'S')}/RNBQKBNR w KQkq - 0 1`;
+}
+
+/** A FEN with its secret queens shown as pawns, except those of `knownTo`, who can tell by how it moves. */
+export function disguise(fen: string, knownTo?: Color): string {
+  return fen.replace(/^\S+/, (rows) => rows.replace(/s/g, knownTo === 'b' ? 'q' : 'p').replace(/S/g, knownTo === 'w' ? 'Q' : 'P'));
 }

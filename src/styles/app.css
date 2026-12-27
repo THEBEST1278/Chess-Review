@@ -2232,3 +2232,7 @@ main {
 .boom-text {
   color: #ff8a5c;
 }
+
+.secret-text {
+  color: var(--accent-2);
+}
