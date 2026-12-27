@@ -49,6 +49,8 @@ interface Props {
   fog?: string[];
   /** Square to show an explosion on. */
   explosion?: string;
+  /** Snails on the board, and where each crawls next if that is about to happen. */
+  snails?: { color: 'w' | 'b'; square: string; next?: string }[];
 }
 
 const ALL_SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r) as Key));
@@ -85,7 +87,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false, fog, explosion }: Props) {
+export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false, fog, explosion, snails }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -214,6 +216,16 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
           <Badge c={classification} size="var(--badge)" title={false} />
         </div>
       )}
+      {snails?.map(({ color, square, next }) => {
+        const place = (s: string) => {
+          const { col, row } = squarePosition(s, orientation);
+          return { left: `${col * 12.5}%`, top: `${row * 12.5}%` };
+        };
+        return [
+          next && next !== square && <div key={`next-${color}`} class="board-snail-next" aria-hidden="true" style={place(next)} />,
+          <img key={color} class="board-snail" src={`pieces/snail/${color}L.svg`} alt={`${color === 'w' ? 'White' : 'Black'} snail on ${square}`} draggable={false} style={place(square)} />,
+        ];
+      })}
       {boom && (
         <div key={`boom-${plyKey}`} class="board-boom" aria-hidden="true" style={{ left: `${boom.col * 12.5}%`, top: `${boom.row * 12.5}%` }}>
           💥

@@ -1,10 +1,12 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { seededRng } from '../src/lib/botpick';
-import { FOG_OF_WAR, FROGS, SECRET_QUEEN } from '../src/config/variants';
+import { FOG_OF_WAR, FROGS, SECRET_QUEEN, SNAIL_CHESS } from '../src/config/variants';
 import { foggedSan, foggedView, guessPosition, visibleSquares, vote } from '../src/lib/fog';
+import { refuges, searchWithSnails, snailPlan } from '../src/lib/snail';
 import {
   applyMove,
+  crawlsIn,
   disguise,
   legalMoves,
   moveUci,
@@ -13,6 +15,9 @@ import {
   pullTrigger,
   replayVariant as replay,
   secretQueenStart,
+  snails,
+  snailStep,
+  squareIndex,
   squareName,
   toFen,
   type Position,
@@ -253,6 +258,85 @@ describe('secret queen', () => {
   });
 });
 
+describe('snail chess', () => {
+  const sq = squareIndex;
+  const play = (moves: string[], fen = SNAIL_CHESS.startFen) => replayVariant(fen, moves, SNAIL_CHESS);
+  const at = (g: { position: Position }) => snails(g.position).map((s) => squareName(s.square));
+  const six = ['g1f3', 'g8f6', 'g2g3', 'g7g6', 'f1g2', 'f8g7'];
+
+  it('crawls after every third black move, straight at the enemy king', () => {
+    expect(at(play(six.slice(0, 5)))).toEqual(['a4', 'a5']);
+    expect(at(play(six))).toEqual(['b5', 'b4']);
+    expect([0, 2, 4, 6].map((n) => crawlsIn(play(six.slice(0, n)).position))).toEqual([3, 2, 1, 3]);
+  });
+  it('goes around the other snail', () => {
+    expect(squareName(snailStep(sq('d4'), sq('d8'), sq('d5')))).toMatch(/[ce]5/);
+    expect(snailStep(sq('d7'), sq('d8'), sq('c7'))).toBe(sq('d8'));
+  });
+  it('crushes whatever is in the way, and its castling right', () => {
+    const g = play(['e8e7'], '4k3/8/8/8/8/8/1l6/R3K2R b KQ - 5 3'.replace('4k3', '4k2L'));
+    expect(g.position.castling).toBe('KQ');
+    expect(at(g)).toEqual(['g7', 'c1']);
+    const h = play(['e8d8'], '4k3/8/8/2L5/8/8/P6l/K6R b - - 5 3');
+    expect(at(h)).toEqual(['d6', 'g1']);
+    const own = play(['h7h6'], '4k3/3p3p/2L5/8/8/8/1l6/4K3 b - - 5 3');
+    expect(own.crushed[0]).toMatchObject([{ type: 'p', color: 'b' }]);
+    expect(own.plies[0].san).toBe('h6🐌');
+    expect(own.position.halfmove).toBe(0);
+  });
+  it('ends the game when it catches a king, or draws if both are caught', () => {
+    expect(play(['h7h6'], '4k3/3L3p/8/8/8/8/l7/4K3 b - - 0 3').result).toMatchObject({ result: '1-0', reason: 'snail' });
+    expect(play(['h7h6'], '4k3/7p/8/8/8/8/L2l4/4K3 b - - 0 3').result).toMatchObject({ result: '0-1', reason: 'snail' });
+    expect(play(['h7h6'], '4k3/3L3p/8/8/8/8/3l4/4K3 b - - 0 3').result).toMatchObject({ winner: null, reason: 'snail' });
+    expect(play(['e8f8'], '4k3/3L3p/8/8/8/8/l7/4K3 b - - 0 3').result).toBeNull();
+  });
+  it('snails are walls: no capturing, no passing, but knights jump', () => {
+    const moves = (fen: string) => legalMoves(parseFen(fen, SNAIL_CHESS)).map(moveUci);
+    const rook = moves('4k3/8/8/8/R1l5/8/8/L3K3 w - - 0 1');
+    expect(rook).toContain('a4b4');
+    expect(rook).not.toContain('a4c4');
+    expect(rook).not.toContain('a4d4');
+    expect(rook).not.toContain('a4a1');
+    expect(moves('4k3/8/8/8/8/8/Ll6/N3K3 w - - 0 1')).toContain('a1b3');
+    expect(moves(SNAIL_CHESS.startFen)).not.toContain('a2a4');
+  });
+  it('a move may not leave its own king in check once the snails have crawled', () => {
+    // The snail on e5 shields the black king from the rook, and is about to leave.
+    const p = parseFen('5k2/8/8/5l2/8/L7/7p/2K2R2 b - - 0 3', SNAIL_CHESS);
+    expect(legalMoves(p).map(moveUci)).not.toContain('h2h1q');
+    expect(legalMoves({ ...p, fullmove: 1 }).map(moveUci)).toContain('h2h1q');
+  });
+  it('knows when a king is running out of squares', () => {
+    // Boxed in by its own pawns and rook, with the snail about to arrive.
+    const boxed = parseFen('6k1/8/8/8/8/L7/5lPP/5R1K w - - 0 3', SNAIL_CHESS);
+    expect(refuges(boxed, 'w')[0]).toBe(1); // stays on h1: the snail takes g1 first
+    expect(refuges(boxed, 'w')).toEqual([1, 0]);
+    // A hole for the king is the cure.
+    expect(refuges(parseFen('6k1/8/8/8/8/L6P/5lP1/5R1K w - - 0 3', SNAIL_CHESS), 'w')).toHaveLength(4);
+    expect(refuges(play([]).position, 'w')[0]).toBe(1);
+  });
+  it('searches every move briefly, then the best few deeply', async () => {
+    const calls: { depth: number; only: string[] }[] = [];
+    const search = async (s: { depth: number; multiPv: number; only: string[] }) => {
+      calls.push(s);
+      return s.only.map((move) => ({ move, score: { type: 'cp', value: 0 } })) as never;
+    };
+    const start = play([]).position;
+    expect(await searchWithSnails(start, 12, 2, search)).toHaveLength(2);
+    expect(calls.map((c) => [c.depth, c.only.length])).toEqual([[6, 19], [12, 6]]);
+    expect(await searchWithSnails(start, 12, 2, async () => null)).toBeNull();
+  });
+  it('Stockfish steps out of the way, and takes a sure catch', () => {
+    const run = snailPlan(parseFen('4k3/3L3p/8/8/8/8/l7/4K3 b - - 0 3', SNAIL_CHESS));
+    expect(run.moves.every((m) => m.startsWith('e8'))).toBe(true);
+    // White's king is next to the snail and Black decides nothing more: any move wins.
+    const p = parseFen('7k/7p/8/8/8/L7/3l4/4K3 b - - 0 3', SNAIL_CHESS);
+    expect(snailPlan(p).moves).toEqual(expect.arrayContaining(['h7h6']));
+    const lines = [{ move: 'h7h6', score: { type: 'cp', value: 10 } }, { move: 'e8f8', score: { type: 'cp', value: 0 } }] as never;
+    expect(run.rescore(lines)[0].move).toBe('e8f8');
+  });
+});
+
 describe('agrees with the engine', () => {
   const out: string[] = [];
   let run: (cmd: string) => void;
@@ -274,6 +358,15 @@ describe('agrees with the engine', () => {
     [FROGS, 'r3k2r/pp2fppp/8/2ppP3/1b1P4/2F5/PP3PPP/R3K2R w KQkq d6 0 10', 3],
     [FROGS, 'r3k3/1P4Pf/8/8/2pP4/8/4F3/R3K2R b KQq d3 0 1', 3],
     [FROGS, '4k3/4r3/8/q6b/8/8/3FF3/3QK3 w - - 0 1', 3],
+    [SNAIL_CHESS, SNAIL_CHESS.startFen, 3],
+    [SNAIL_CHESS, 'r3k2r/pp2nppp/8/2ppP3/1b1P4/2Nl4/PPL2PPP/R3K2R w KQkq d6 0 10', 3],
+    [SNAIL_CHESS, 'r3k2r/pP3p1p/5L2/3l4/2bpP3/8/PP3PPP/R2QK2R b KQkq e3 0 10', 2],
+    [SNAIL_CHESS, '4k3/4r3/8/4L3/8/3l4/3P4/3QK3 w - - 0 1', 3],
+    // Through a crawl: crushing, castling rights, en passant, snails that meet.
+    [SNAIL_CHESS, 'r3k2r/pp2nppp/8/2ppP3/1b1P4/2Nl4/PPL2PPP/R3K2R w KQkq d6 0 3', 3],
+    [SNAIL_CHESS, 'r3k2r/p2p1p1p/2L5/8/4P3/2l5/PP3PPP/R2QK2R b KQkq - 0 3', 3],
+    [SNAIL_CHESS, '4k3/pppp4/8/4P3/3L4/3l4/3P4/3QK2R b K - 0 6', 3],
+    [SNAIL_CHESS, 'r3k2r/8/8/2L5/8/8/1l6/R3K2R w KQkq - 0 3', 2],
     [FOG_OF_WAR, NORMAL, 3],
     [FOG_OF_WAR, '4k3/8/8/8/8/8/4r3/R3K2R w KQ - 0 1', 1],
     [FOG_OF_WAR, 'r3k2r/pp2nppp/8/2ppP3/1b1P4/2N5/PP3PPP/R3K2R w KQkq d6 0 10', 2],

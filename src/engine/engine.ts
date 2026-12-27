@@ -11,6 +11,8 @@ export interface AnalysisJob {
   multiPv?: number;
   /** Also stop after this long. */
   maxMs?: number;
+  /** Only consider these moves. */
+  only?: string[];
 }
 
 export interface LoadProgress {
@@ -151,7 +153,7 @@ export class UciEngine {
         },
       );
       this.send(`position fen ${job.startFen}${job.moves.length ? ' moves ' + job.moves.join(' ') : ''}`);
-      this.send(`go depth ${job.depth}${job.maxMs ? ` movetime ${job.maxMs}` : ''}`);
+      this.send(`go depth ${job.depth}${job.maxMs ? ` movetime ${job.maxMs}` : ''}${job.only ? ` searchmoves ${job.only.join(' ')}` : ''}`);
       const best = parseBestMove(await done);
       const lines = collector.lines();
       // Keep the engine's bestmove first even in the rare case its MultiPV order disagrees.

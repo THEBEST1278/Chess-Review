@@ -105,10 +105,32 @@ export const SECRET_QUEEN: Variant = {
   noTakeBack: true,
 };
 
+/** The snails crawl after every this many full moves. */
+export const SNAIL_EVERY = 3;
+
+export const SNAIL_CHESS: Variant = {
+  id: 'snail',
+  name: 'Snail Chess',
+  tagline: 'An immortal snail is hunting your king.',
+  howTo: [
+    'Each side has an immortal snail. It crawls straight for the enemy king, all by itself.',
+    `After every ${SNAIL_EVERY} moves by both sides, each snail moves one square. A ring shows where it goes next.`,
+    'If a snail touches your king, you lose. If both kings are caught at once, it’s a draw.',
+    'Snails crush any piece in their way, including their own side’s.',
+    'Snails can’t be captured or passed through. Only knights can jump over them.',
+    'Everything else is normal chess, and checkmate still wins.',
+  ],
+  startFen: 'rnbqkbnr/pppppppp/8/l7/L7/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+  icon: 'snail/icon',
+  knight: 'n',
+  engine: 'fairy',
+  snails: true,
+};
+
 /** In the fog, stronger levels think about several guesses of the hidden board and go with the majority. */
 export const fogGuesses = (level: number) => (level >= 7 ? 5 : level >= 4 ? 3 : 1);
 
-export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE, FOG_OF_WAR, SECRET_QUEEN];
+export const VARIANTS: Variant[] = [FROGS, RUSSIAN_ROULETTE, FOG_OF_WAR, SECRET_QUEEN, SNAIL_CHESS];
 
 export const variantById = (id: string | undefined): Variant | undefined => VARIANTS.find((v) => v.id === id);
 

@@ -231,3 +231,24 @@
 .board cg-board square.fog {
   box-shadow: inset 0 0 0 100px rgba(24, 28, 35, 0.86);
 }
+
+/* Snail Chess. Chessground doesn't know about snails, so they sit on top of it. */
+.board-snail,
+.board-snail-next {
+  position: absolute;
+  z-index: 3;
+  width: 12.5%;
+  height: 12.5%;
+  pointer-events: none;
+}
+.board-snail {
+  transition: left 0.6s ease-in-out 0.15s, top 0.6s ease-in-out 0.15s;
+}
+.board-snail-next {
+  box-sizing: border-box;
+  border: 0.5cqw dashed #d9480f;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-snail { transition: none; }
+}

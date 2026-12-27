@@ -5,6 +5,8 @@
 `Copying.txt`), with `ply.patch` applied. The patch
 
 - adds a universal mover (Betza `U`: reaches any square) and the `frogs` variant,
+- adds the `fog` variant (king capture) and `snail` (snails can't be captured, and
+  crawl every third move inside the search: `Position::crawl`),
 - runs the search inside the `go` command, so it needs no threads (a static host can't
   offer them). `stop` therefore has no effect mid-search: use `go depth N movetime MS`,
 - turns the neural network off (it was trained on normal chess).

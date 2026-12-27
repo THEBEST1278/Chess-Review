@@ -11,7 +11,8 @@ import { appendUserMove, botName, buildPlayPgn, describeResult, detectResult, re
 import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
 import { save } from '../lib/storage';
 import type { Color } from '../lib/types';
-import { disguise, moveUci, parseFen, pullTrigger, replayVariant, squareName, toFen, type Position, type VariantGame } from '../lib/variantRules';
+import { searchWithSnails, snailPlan } from '../lib/snail';
+import { crawlsIn, disguise, moveUci, parseFen, pullTrigger, replayVariant, snails, squareName, toFen, type Position, type VariantGame } from '../lib/variantRules';
 import { Board } from './Board';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
@@ -70,8 +71,8 @@ interface GameView {
   variantGame?: VariantGame;
 }
 
-/** The board draws frogs in place of knights, and secret queens as pawns. */
-const drawable = (fen: string) => disguise(fen).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N'));
+/** The board draws frogs in place of knights, secret queens as pawns, and snails by itself. */
+const drawable = (fen: string) => disguise(fen).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N').replace(/l/gi, '1'));
 const boardFen = (p: Position) => drawable(toFen(p));
 /** For when the game is over: secret queens drawn as queens. */
 const revealed = (fen: string) => drawable(fen.replace(/^\S+/, (rows) => rows.replace(/s/g, 'q').replace(/S/g, 'Q')));
@@ -175,6 +176,8 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const [replayAt, setReplayAt] = useState(Infinity);
   const at = Math.min(replayAt, plies.length);
   const goTo = (n: number) => setReplayAt(Math.max(0, Math.min(plies.length, n)));
+  /** Relative to the latest position, so quick key presses all count. */
+  const step = (by: number) => setReplayAt((r) => Math.max(0, Math.min(plies.length, Math.min(r, plies.length) + by)));
   const replayed = canReplay ? plies[at - 1] : undefined;
   /** The move that led to the position on the board. */
   const shown = canReplay ? replayed : last;
@@ -202,6 +205,14 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     setError(null);
     const guesses = variant?.fog ? fogGuesses(level.level) : 1;
     const choose = async (): Promise<string | null> => {
+      if (variant?.snails && variantGame) {
+        const { position, since } = variantGame;
+        const lines = await searchWithSnails(position, level.depth, level.multiPv, async (s) => {
+          const res = await getInteractiveEngine(engine).search({ startFen: since.fen, moves: [], ...s, maxMs: VARIANT_MAX_THINK_MS / 2 });
+          return live && res ? res.lines : null;
+        });
+        return lines && pickBotMove(lines, level, snailPlan(position).moves, Math.random);
+      }
       const picks: string[] = [];
       for (let i = 0; i < guesses; i++) {
         // In the fog Stockfish gets a guess made from what its own pieces have seen, never the real board.
@@ -245,15 +256,15 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
 
   useEffect(() => {
     if (!canReplay) return;
-    const targets: Record<string, number> = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: plies.length };
+    const keys: Record<string, () => void> = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), Home: () => goTo(0), End: () => goTo(plies.length) };
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target) || !(e.key in targets)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target) || !(e.key in keys)) return;
       e.preventDefault();
-      goTo(targets[e.key]);
+      keys[e.key]();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canReplay, at]);
+  }, [canReplay, plies.length]);
 
   const yourMoveIndexes = moves.map((_, i) => i).filter((i) => (i % 2 === 0 ? 'w' : 'b') === you);
   const canTakeBack = !resigned && yourMoveIndexes.length > 0;
@@ -293,6 +304,12 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
       </span>
     );
   const secretNews = variant?.secretQueen ? secretQueenNews(shown, you, result && initial.startFen) : [];
+  // The snails as they stand in the position on the board, and when they next move.
+  const snailAt = variant?.snails ? parseFen((canReplay ? (replayed?.fenAfter ?? variant.startFen) : last?.fenAfter) ?? variant.startFen, variant) : null;
+  const crawlSoon = !!snailAt && !result && crawlsIn(snailAt) === 1;
+  const boardSnails = snailAt ? snails(snailAt).map((s) => ({ color: s.color, square: squareName(s.square), next: crawlSoon ? squareName(s.next) : undefined })) : undefined;
+  const hunted = crawlSoon && turn === you && snails(snailAt).some((s) => snailAt.board[s.next]?.type === 'k' && snailAt.board[s.next]?.color === you);
+  const crushed = ((shown && variantGame?.crushed[shown.index]) || []).filter((c) => c.type !== 'k');
   const bang = exploded && shown && `💥 ${shown.color === you ? 'Your' : 'Stockfish’s'} ${PIECE_NAMES[shown.promotion ?? shown.piece]} exploded!`;
 
   const opponent = (
@@ -347,6 +364,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             inCheck={!landed && !!shown && /[+#]$/.test(shown.san)}
             plyKey={canReplay ? at : moves.length}
             frogs={variant?.knight === 'f'}
+            snails={boardSnails}
             explosion={exploded ? shown?.to : undefined}
             movable={{
               // Stays yours while Stockfish thinks, so moves made then become premoves.
@@ -391,6 +409,12 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
       <section class="side">
         <div class={`card play-status ${outcome ? 'outcome-' + outcome : ''}`} aria-live="polite">
           {bang && <strong class="boom-text">{bang}</strong>}
+          {crushed.map((c) => (
+            <strong key={c.square} class={c.color === you ? 'boom-text' : 'secret-text'}>
+              🐌 A snail crushed {c.color === you ? 'your' : 'Stockfish’s'} {PIECE_NAMES[c.type]}!
+            </strong>
+          ))}
+          {hunted && <strong class="boom-text">🐌 Move your king, or the snail gets it!</strong>}
           {secretNews.map((n) => (
             <strong key={n} class="secret-text">
               {n}
@@ -431,6 +455,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
               <span class="muted">
                 {variant && `${variant.name} · `}You play {you === 'w' ? 'White' : 'Black'} · Level {level.level} ({level.name})
               </span>
+              {snailAt && (
+                <span class="muted">
+                  🐌 {crawlSoon ? 'The snails crawl after Black’s next move' : `The snails crawl in ${crawlsIn(snailAt)} moves`}
+                </span>
+              )}
               {error && <p class="error">{error}</p>}
             </>
           )}

@@ -5,7 +5,7 @@
  * after the move ("g1f3*") so a saved game replays the same way. Checked against the engine's move generator in
  * tests/variants.test.ts.
  */
-import { ROULETTE } from '../config/variants';
+import { ROULETTE, SNAIL_EVERY } from '../config/variants';
 import type { PlayResult } from './play';
 import type { Ply } from './pgn';
 import type { Color } from './types';
@@ -16,6 +16,8 @@ export interface Rules {
   knight: 'n' | 'f';
   /** No check or mate: the king may be left hanging, and capturing it wins. */
   kingCapture?: boolean;
+  /** Immortal snails ('l' in a FEN) crawl toward the enemy king and crush whatever they reach. */
+  snails?: boolean;
 }
 
 /** `secret` marks a queen still disguised as a pawn ('s' in a FEN). */
@@ -31,6 +33,14 @@ export interface Position {
   halfmove: number;
   fullmove: number;
   rules: Rules;
+  /** What the snails crushed, if they crawled just before this position. */
+  crushed?: Crushed[];
+}
+
+export interface Crushed {
+  type: string;
+  color: Color;
+  square: number;
 }
 
 export interface VariantMove {
@@ -101,7 +111,7 @@ export function toFen(p: Position): string {
   return `${rows.join('/')} ${p.turn} ${p.castling || '-'} ${p.ep === null ? '-' : squareName(p.ep)} ${p.halfmove} ${p.fullmove}`;
 }
 
-function attacked(board: Position['board'], square: number, by: Color): boolean {
+export function attacked(board: Position['board'], square: number, by: Color): boolean {
   const file = square % 8;
   const rank = Math.floor(square / 8);
   const is = (s: number, types: string) => s >= 0 && board[s]?.color === by && types.includes(board[s]!.type);
@@ -122,7 +132,7 @@ function attacked(board: Position['board'], square: number, by: Color): boolean 
   return false;
 }
 
-const kingOf = (p: Position, color: Color) => p.board.findIndex((x) => x?.type === 'k' && x.color === color);
+export const kingOf = (p: Position, color: Color) => p.board.findIndex((x) => x?.type === 'k' && x.color === color);
 
 /** Always false when kings can be captured: then there is no such thing as check. */
 export function inCheck(p: Position, color: Color = p.turn): boolean {
@@ -186,7 +196,7 @@ export function pseudoMoves(p: Position): VariantMove[] {
   const right = (side: string) => p.castling.includes(us === 'w' ? side.toUpperCase() : side);
   if (right('k') && empty(5, 6) && safe(4, 5, 6)) moves.push({ from: home + 4, to: home + 6, piece: 'k' });
   if (right('q') && empty(1, 2, 3) && safe(4, 3, 2)) moves.push({ from: home + 4, to: home + 2, piece: 'k' });
-  return moves;
+  return p.rules.snails ? moves.filter((m) => m.captured !== 'l') : moves;
 }
 
 /** Corner and king squares whose first move or capture ends a castling right. */
@@ -214,7 +224,8 @@ function revealCheckers(board: Position['board'], color: Color): void {
   });
 }
 
-export function applyMove(p: Position, m: VariantMove): Position {
+/** Play a move, without letting the snails crawl after it. */
+function movePiece(p: Position, m: VariantMove): Position {
   const board = p.board.slice();
   board[m.from] = null;
   board[m.to] = { type: m.promotion ?? m.piece, color: p.turn, ...(m.secret && looksLikePawnMove(p, m) && { secret: true }) };
@@ -230,6 +241,7 @@ export function applyMove(p: Position, m: VariantMove): Position {
   const lost = (CASTLING_SQUARES[m.from] ?? '') + (CASTLING_SQUARES[m.to] ?? '');
   return {
     ...p,
+    crushed: undefined,
     board,
     turn: other(p.turn),
     castling: [...p.castling].filter((c) => !lost.includes(c)).join(''),
@@ -239,13 +251,70 @@ export function applyMove(p: Position, m: VariantMove): Position {
   };
 }
 
+const crawlsAfter = (p: Position) => !!p.rules.snails && p.turn === 'b' && p.fullmove % SNAIL_EVERY === 0;
+
+export function applyMove(p: Position, m: VariantMove): Position {
+  const next = movePiece(p, m);
+  return crawlsAfter(p) ? crawl(next) : next;
+}
+
+const distance = (a: number, b: number) => Math.max(Math.abs((a % 8) - (b % 8)), Math.abs(Math.floor(a / 8) - Math.floor(b / 8)));
+
+/** Where a snail on `from` crawls to reach `king`, going around the other snail (or waiting for it). */
+export function snailStep(from: number, king: number, otherSnail: number): number {
+  const file = Math.sign((king % 8) - (from % 8));
+  const rank = Math.sign(Math.floor(king / 8) - Math.floor(from / 8));
+  const straight = from + file + rank * 8;
+  if (straight !== otherSnail) return straight;
+  const closer = ALL.map(([df, dr]) => at((from % 8) + df, Math.floor(from / 8) + dr)).filter((s) => s >= 0 && s !== otherSnail && distance(s, king) < distance(from, king));
+  return closer[0] ?? from;
+}
+
+const snailOf = (p: Position, color: Color) => p.board.findIndex((x) => x?.type === 'l' && x.color === color);
+
+/** Each side's snail, and the square it would crawl to right now (White's goes first). */
+export function snails(p: Position): { color: Color; square: number; next: number }[] {
+  const squares = { w: snailOf(p, 'w'), b: snailOf(p, 'b') };
+  return (['w', 'b'] as const).flatMap((color) => {
+    const square = squares[color];
+    const king = kingOf(p, other(color));
+    if (square < 0) return [];
+    const next = king < 0 ? square : snailStep(square, king, squares[other(color)]);
+    squares[color] = next;
+    return [{ color, square, next }];
+  });
+}
+
+/** Both snails move a square toward the enemy king, crushing anything there, friend or foe. */
+function crawl(p: Position): Position {
+  const board = p.board.slice();
+  const crushed: Crushed[] = [];
+  let lost = '';
+  for (const { color, square, next } of snails(p)) {
+    if (next === square) continue;
+    const victim = board[next];
+    if (victim) crushed.push({ type: victim.type, color: victim.color, square: next });
+    board[square] = null;
+    board[next] = { type: 'l', color };
+    lost += CASTLING_SQUARES[next] ?? '';
+  }
+  // En passant is off if a snail now sits on the pawn or the square behind it.
+  const ep = p.ep !== null && !board[p.ep] && board[p.ep + (p.turn === 'w' ? -8 : 8)]?.type === 'p' ? p.ep : null;
+  return { ...p, board, ep, crushed, castling: [...p.castling].filter((c) => !lost.includes(c)).join(''), halfmove: crushed.length ? 0 : p.halfmove };
+}
+
+/** Full moves until the snails crawl, counting the current one. */
+export const crawlsIn = (p: Position) => ((SNAIL_EVERY - (p.fullmove % SNAIL_EVERY)) % SNAIL_EVERY) + 1;
+
 export function legalMoves(p: Position): VariantMove[] {
   if (p.rules.kingCapture) return kingOf(p, p.turn) < 0 ? [] : pseudoMoves(p);
-  return pseudoMoves(p).filter((m) => !inCheck(applyMove(p, m), p.turn));
+  if (p.rules.snails && (kingOf(p, 'w') < 0 || kingOf(p, 'b') < 0)) return [];
+  // With snails about to crawl, the king must be safe both before and after they do.
+  return pseudoMoves(p).filter((m) => !inCheck(movePiece(p, m), p.turn) && !(crawlsAfter(p) && inCheck(applyMove(p, m), p.turn)));
 }
 
 function san(m: VariantMove, legal: VariantMove[], next: Position, exploded: boolean): string {
-  const suffix = (exploded ? '💥' : '') + (inCheck(next) ? (legalMoves(next).length ? '+' : '#') : '');
+  const suffix = (exploded ? '💥' : '') + (next.crushed?.length ? '🐌' : '') + (inCheck(next) ? (legalMoves(next).length ? '+' : '#') : '');
   if (m.piece === 'k' && Math.abs(m.to - m.from) === 2) return (m.to > m.from ? 'O-O' : 'O-O-O') + suffix;
   const from = squareName(m.from);
   const to = squareName(m.to);
@@ -259,7 +328,7 @@ function san(m: VariantMove, legal: VariantMove[], next: Position, exploded: boo
 
 /** Neither side can ever mate: bare kings, with frogs or with a single bishop or knight (but not both). */
 function deadPosition(p: Position): boolean {
-  const rest = p.board.flatMap((x) => (x && x.type !== 'k' ? [x.type] : []));
+  const rest = p.board.flatMap((x) => (x && x.type !== 'k' && x.type !== 'l' ? [x.type] : []));
   if (p.rules.kingCapture) return !rest.length;
   return rest.every((t) => t === 'f') || (rest.length === 1 && 'bn'.includes(rest[0]));
 }
@@ -267,7 +336,7 @@ function deadPosition(p: Position): boolean {
 /** Same position for repetition: pieces, turn, castling, and en passant only if it can be played. */
 function positionKey(p: Position, legal: VariantMove[]): string {
   const ep = p.ep !== null && legal.some((m) => m.piece === 'p' && m.to === p.ep);
-  return toFen({ ...p, ep: ep ? p.ep : null }).split(' ').slice(0, 4).join(' ');
+  return toFen({ ...p, ep: ep ? p.ep : null }).split(' ').slice(0, 4).join(' ') + (p.rules.snails ? ` ${p.fullmove % SNAIL_EVERY}` : '');
 }
 
 /**
@@ -301,6 +370,8 @@ export interface VariantGame {
   landed: Position | null;
   /** The game since the last explosion, for engines that don't know about them. */
   since: { fen: string; moves: string[] };
+  /** What the snails crushed after each ply. */
+  crushed: Crushed[][];
 }
 
 /** Replay a game from its start. Throws on an illegal move. */
@@ -308,6 +379,7 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
   let position = parseFen(startFen, rules);
   const lost = { w: 0, b: 0 };
   let landed: Position | null = null;
+  const crushed: Crushed[][] = [];
   let since: VariantGame['since'] = { fen: startFen, moves: [] };
   let legal = legalMoves(position);
   const seen = new Map<string, number>();
@@ -327,7 +399,8 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
     landed = null;
     since.moves.push(uci);
     // With a secret queen about, engines get each position on its own (in disguise).
-    if (position.board.some((x) => x?.secret)) since = { fen: toFen(next), moves: [] };
+    // Snail positions stand alone too: the clock is in the FEN, and a snail's advance rules out repeats.
+    if (rules.snails || position.board.some((x) => x?.secret)) since = { fen: toFen(next), moves: [] };
     if (exploded) {
       const after = explode(next, m, lost[position.turn]);
       if (!after) throw new Error(`${uci} can't explode`);
@@ -350,6 +423,7 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
       fenBefore: toFen(position),
       fenAfter: toFen(next),
     };
+    crushed.push(next.crushed ?? []);
     position = next;
     legal = legalMoves(position);
     count();
@@ -360,6 +434,9 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
   if (rules.kingCapture && kingOf(position, position.turn) < 0) {
     const winner = other(position.turn);
     result = { result: winner === 'w' ? '1-0' : '0-1', winner, reason: 'king-capture' };
+  } else if (rules.snails && (kingOf(position, 'w') < 0 || kingOf(position, 'b') < 0)) {
+    const winner = kingOf(position, 'w') >= 0 ? 'w' : kingOf(position, 'b') >= 0 ? 'b' : null;
+    result = { result: winner === 'w' ? '1-0' : winner === 'b' ? '0-1' : '1/2-1/2', winner, reason: 'snail' };
   } else if (!legal.length && inCheck(position)) {
     const winner = other(position.turn);
     result = { result: winner === 'w' ? '1-0' : '0-1', winner, reason: 'checkmate' };
@@ -367,7 +444,7 @@ export function replayVariant(startFen: string, moves: string[], rules: Rules): 
     const reason = !legal.length ? 'stalemate' : deadPosition(position) ? 'insufficient' : repeats >= 3 ? 'repetition' : position.halfmove >= 100 ? 'fifty-move' : null;
     if (reason) result = { result: '1/2-1/2', winner: null, reason };
   }
-  return { position, plies, legal, result, lost, landed, since };
+  return { position, plies, legal, result, lost, landed, since, crushed };
 }
 
 /** A normal starting position in which one random pawn per side is secretly a queen. */

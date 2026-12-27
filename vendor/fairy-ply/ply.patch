@@ -75,6 +75,214 @@ index b8def1c..e136d17 100644
  };
  
  struct PieceMap : public std::map<PieceType, const PieceInfo*> {
+diff --git a/src/position.cpp b/src/position.cpp
+index f51e349..0b211e2 100644
+--- a/src/position.cpp
++++ b/src/position.cpp
+@@ -925,6 +925,10 @@ bool Position::legal(Move m) const {
+   assert(!count<KING>(us) || piece_on(square<KING>(us)) == make_piece(us, KING));
+   assert(board_bb() & to);
+ 
++  // Ply: snails cannot be captured
++  if (type_of(m) != DROP && type_of(piece_on(to)) == IMMOBILE_PIECE)
++      return false;
++
+   // Illegal checks
+   if ((!checking_permitted() || (sittuyin_promotion() && type_of(m) == PROMOTION) || (!drop_checks() && type_of(m) == DROP)) && gives_check(m))
+       return false;
+@@ -1780,11 +1784,29 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
+       }
+   }
+ 
++  // Ply: the snails crawl after every third move by Black
++  st->crawled = false;
++  st->caught = 0;
++  if (var->snails)
++  {
++      st->pliesFromNull = 0; // no repetitions: the snails have always moved on
++      if (us == BLACK && gamePly % 6 == 0)
++          crawl(k);
++  }
++
+   // Update the key with the final value
+   st->key = k;
+   // Calculate checkers bitboard (if move gives check)
+   st->checkersBB = givesCheck ? attackers_to(square<KING>(them), us) & pieces(us) : Bitboard(0);
+ 
++  // Ply: a crawl can open or block lines
++  if (st->crawled)
++  {
++      st->checkersBB = attackers_to(square<KING>(WHITE), BLACK);
++      if (attackers_to(square<KING>(BLACK), WHITE))
++          st->caught |= st->caught ? 0 : 1 << BLACK;
++  }
++
+   sideToMove = ~sideToMove;
+ 
+   if (   counting_rule()
+@@ -1821,6 +1843,88 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
+ }
+ 
+ 
++/// Ply: Position::crawl() moves each snail a square toward the enemy king, White's first,
++/// crushing any piece there. A king is never taken off the board: it is marked as caught.
++
++void Position::crawl(Key& k) {
++
++  static constexpr int Steps[8][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1} };
++
++  st->crawled = true;
++  for (Color c : { WHITE, BLACK })
++  {
++      st->snailFrom[c] = st->snailTo[c] = SQ_A1;
++      st->snailVictim[c] = NO_PIECE;
++      if (!pieces(c, IMMOBILE_PIECE))
++          continue;
++
++      Square from = lsb(pieces(c, IMMOBILE_PIECE)), king = square<KING>(~c);
++      Bitboard other = pieces(~c, IMMOBILE_PIECE);
++      int df = file_of(king) - file_of(from), dr = rank_of(king) - rank_of(from);
++      Square to = make_square(File(file_of(from) + (df > 0) - (df < 0)), Rank(rank_of(from) + (dr > 0) - (dr < 0)));
++
++      // Go around the other snail, or wait for it
++      if (other & to)
++      {
++          to = from;
++          for (const auto& step : Steps)
++          {
++              int f = file_of(from) + step[0], r = rank_of(from) + step[1];
++              if (f < 0 || f > FILE_H || r < 0 || r > RANK_8)
++                  continue;
++              Square s = make_square(File(f), Rank(r));
++              if (!(other & s) && distance(s, king) < distance(from, king))
++              {
++                  to = s;
++                  break;
++              }
++          }
++      }
++      st->snailFrom[c] = st->snailTo[c] = from;
++      if (to == from)
++          continue;
++
++      Piece victim = piece_on(to);
++      if (victim && type_of(victim) == KING)
++      {
++          st->caught |= 1 << color_of(victim);
++          continue;
++      }
++      if (victim)
++      {
++          remove_piece(to);
++          board[to] = NO_PIECE;
++          k ^= Zobrist::psq[victim][to];
++          st->materialKey ^= Zobrist::psq[victim][pieceCount[victim]];
++          if (type_of(victim) == PAWN)
++              st->pawnKey ^= Zobrist::psq[victim][to];
++          else
++              st->nonPawnMaterial[color_of(victim)] -= PieceValue[MG][victim];
++          st->rule50 = 0;
++      }
++      st->snailVictim[c] = victim;
++      st->snailTo[c] = to;
++      Piece snail = piece_on(from);
++      move_piece(from, to);
++      k ^= Zobrist::psq[snail][from] ^ Zobrist::psq[snail][to];
++
++      if (st->castlingRights && castlingRightsMask[to])
++      {
++          k ^= Zobrist::castling[st->castlingRights];
++          st->castlingRights &= ~castlingRightsMask[to];
++          k ^= Zobrist::castling[st->castlingRights];
++      }
++  }
++
++  // En passant needs both the pawn and the square behind it
++  if (st->epSquare != SQ_NONE && (!empty(st->epSquare) || piece_on(st->epSquare + pawn_push(BLACK)) != make_piece(BLACK, PAWN)))
++  {
++      k ^= Zobrist::enpassant[file_of(st->epSquare)];
++      st->epSquare = SQ_NONE;
++  }
++}
++
++
+ /// Position::undo_move() unmakes a move. When it returns, the position should
+ /// be restored to exactly the same state as before the move was made.
+ 
+@@ -1828,6 +1932,16 @@ void Position::undo_move(Move m) {
+ 
+   assert(is_ok(m));
+ 
++  // Ply: bring the snails back
++  if (st->crawled)
++      for (Color c : { BLACK, WHITE })
++          if (st->snailFrom[c] != st->snailTo[c])
++          {
++              move_piece(st->snailTo[c], st->snailFrom[c]);
++              if (st->snailVictim[c])
++                  put_piece(st->snailVictim[c], st->snailTo[c]);
++          }
++
+   sideToMove = ~sideToMove;
+ 
+   Color us = sideToMove;
+@@ -2385,6 +2499,14 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
+ 
+ bool Position::is_immediate_game_end(Value& result, int ply) const {
+ 
++  // Ply: a snail caught a king (it is White's turn after a crawl)
++  if (var->snails && st->caught)
++  {
++      result =  st->caught == 3          ? VALUE_DRAW
++              : st->caught == 1 << BLACK ? mate_in(ply) : mated_in(ply);
++      return true;
++  }
++
+   // Extinction
+   // Extinction does not apply for pseudo-royal pieces, because they can not be captured
+   if (extinction_value() != VALUE_NONE && (!var->extinctionPseudoRoyal || blast_on_capture()))
+diff --git a/src/position.h b/src/position.h
+index b09171d..bf9e45b 100644
+--- a/src/position.h
++++ b/src/position.h
+@@ -78,6 +78,11 @@ struct StateInfo {
+   bool       pass;
+   Move       move;
+   int        repetition;
++  // Ply: how the snails crawled, by color
++  bool       crawled;
++  Square     snailFrom[COLOR_NB], snailTo[COLOR_NB];
++  Piece      snailVictim[COLOR_NB];
++  int        caught; // bit 1 << color: that king is lost
+ 
+   // Used by NNUE
+   Eval::NNUE::Accumulator accumulator;
+@@ -295,6 +300,7 @@ public:
+   Value material_counting_result() const;
+   bool is_draw(int ply) const;
+   bool has_game_cycle(int ply) const;
++  bool snails() const { return var->snails; }
+   bool has_repeated() const;
+   int counting_limit() const;
+   int counting_ply(int countStarted) const;
+@@ -336,6 +342,7 @@ private:
+   Thread* thisThread;
+   StateInfo* st;
+   int gamePly;
++  void crawl(Key& k);
+   Color sideToMove;
+   Score psq;
+ 
+@@ -1142,6 +1149,9 @@ inline int Position::pawns_on_same_color_squares(Color c, Square s) const {
+ }
+ 
+ inline Key Position::key() const {
++  // Ply: how soon the snails crawl is part of the position
++  if (var->snails)
++      return st->key ^ make_key(1000 + (gamePly / 2) % 3);
+   return st->rule50 < 14 ? st->key
+                          : st->key ^ make_key((st->rule50 - 14) / 8);
+ }
 diff --git a/src/psqt.cpp b/src/psqt.cpp
 index 93e8548..b60bceb 100644
 --- a/src/psqt.cpp
@@ -89,6 +297,18 @@ index 93e8548..b60bceb 100644
      return Value(v0 * exp(double(v0) / 10000));
  }
  
+diff --git a/src/search.cpp b/src/search.cpp
+index 3c1194f..896dd1c 100644
+--- a/src/search.cpp
++++ b/src/search.cpp
+@@ -923,6 +923,7 @@ namespace {
+ 
+     // Step 8. Null move search with verification search (~40 Elo)
+     if (   !PvNode
++        && !pos.snails() // Ply: passing would upset the snails' clock
+         && (ss-1)->currentMove != MOVE_NULL
+         && (ss-1)->statScore < 23767
+         &&  eval >= beta
 diff --git a/src/thread.cpp b/src/thread.cpp
 index 24621d7..62ae410 100644
 --- a/src/thread.cpp
@@ -233,13 +453,21 @@ index 8618bb8..d7efcc1 100644
    o["EvalFile"]              << Option(EvalFileDefaultName, on_eval_file);
  #else
 diff --git a/src/variant.cpp b/src/variant.cpp
-index ccec15d..7934254 100644
+index ccec15d..5013602 100644
 --- a/src/variant.cpp
 +++ b/src/variant.cpp
-@@ -207,6 +207,26 @@ namespace {
+@@ -207,6 +207,34 @@ namespace {
          v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, CUSTOM_PIECES};
          return v;
      }
++    // Ply: Immortal Snail Chess. Each side has one snail: a wall nobody can capture, which crawls
++    // toward the enemy king and crushes what it reaches (see Position::crawl)
++    Variant* snail_variant() {
++        Variant* v = chess_variant_base()->init();
++        v->add_piece(IMMOBILE_PIECE, 'l');
++        v->snails = true;
++        return v;
++    }
 +    // Ply: Frogs. Knights are replaced by frogs, which jump to any empty square but never capture.
 +    Variant* frogs_variant() {
 +        Variant* v = chess_variant_base()->init();
@@ -263,12 +491,25 @@ index ccec15d..7934254 100644
      // Grasshopper chess
      // https://en.wikipedia.org/wiki/Grasshopper_chess
      Variant* grasshopper_variant() {
-@@ -1367,6 +1387,8 @@ namespace {
+@@ -1367,6 +1395,9 @@ namespace {
  void VariantMap::init() {
      // Add to UCI_Variant option
      add("chess", chess_variant());
 +    add("frogs", frogs_variant());
++    add("snail", snail_variant());
 +    add("fog", fog_variant());
      add("normal", chess_variant());
      add("fischerandom", chess960_variant());
      add("nocastle", nocastle_variant());
+diff --git a/src/variant.h b/src/variant.h
+index db55426..06bf6b4 100644
+--- a/src/variant.h
++++ b/src/variant.h
+@@ -59,6 +59,7 @@ struct Variant {
+   bool mandatoryPiecePromotion = false;
+   bool pieceDemotion = false;
+   bool blastOnCapture = false;
++  bool snails = false; // Ply: IMMOBILE_PIECEs crawl toward the enemy king every third full move
+   bool doubleStep = true;
+   Rank doubleStepRank = RANK_2;
+   Rank doubleStepRankMin = RANK_2;

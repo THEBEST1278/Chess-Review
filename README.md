@@ -94,7 +94,9 @@ random legal move. All of these numbers are in **`src/config/play.ts`**.
   guess built from what its side has seen, never the real board. (Every
   finished variant game can be replayed move by move with nothing hidden.) **Secret Queen**: one
   random pawn per side is a queen in disguise until it moves or checks like one; Stockfish is
-  told yours is a pawn. Variants are listed in `src/config/variants.ts`; their rules are in
+  told yours is a pawn. **Snail Chess**: each side's
+  immortal snail crawls toward the enemy king every three moves; `src/lib/snail.ts` tells
+  Stockfish what they are up to. Variants are listed in `src/config/variants.ts`; their rules are in
   `src/lib/variantRules.ts`, checked against the engine by the tests.
 
 ## Tuning classifications
