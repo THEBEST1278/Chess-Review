@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FROGS } from '../src/config/variants';
-import { applyMove, legalMoves, moveUci, parseFen, replayVariant, toFen, type Position } from '../src/lib/variantRules';
+import { applyMove, legalMoves, moveUci, parseFen, pullTrigger, replayVariant, toFen, type Position } from '../src/lib/variantRules';
 
 const START = FROGS.startFen;
 const NORMAL = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -54,6 +54,55 @@ describe('games', () => {
   });
   it('refuses illegal moves', () => {
     expect(() => replayVariant(START, ['b1b8'])).toThrow();
+  });
+});
+
+describe('russian roulette', () => {
+  const play = (moves: string[], fen = NORMAL) => replayVariant(fen, moves, 'n');
+  const always = () => 0;
+  const never = () => 0.99;
+
+  it('explodes one time in six', () => {
+    const g = play([]);
+    expect(pullTrigger(g, 'g1f3', always)).toBe('g1f3*');
+    expect(pullTrigger(g, 'g1f3', never)).toBe('g1f3');
+    let bangs = 0;
+    for (let i = 0; i < 600; i++) if (pullTrigger(g, 'g1f3', () => i / 600).endsWith('*')) bangs++;
+    expect(bangs).toBe(100);
+  });
+  it('removes the piece and what it captured, and hands over the turn', () => {
+    const g = play(['e2e4', 'd7d5', 'e4d5*']);
+    expect(toFen(g.position)).toBe('rnbqkbnr/ppp1pppp/8/8/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');
+    expect(g.plies[2].san).toBe('exd5💥');
+    expect(g.lost).toEqual({ w: 1, b: 0 });
+    expect(g.since).toEqual({ fen: toFen(g.position), moves: [] });
+    expect(play(['e2e4', 'd7d5', 'e4d5*', 'd8d5']).since.moves).toEqual(['d8d5']);
+  });
+  it('an exploded pawn cannot be taken en passant', () => {
+    const g = play(['e2e4*'], '4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1');
+    expect(g.legal.map(moveUci)).not.toContain('d4e3');
+  });
+  it('stops at five per side', () => {
+    const moves = ['a2a3*', 'a7a6', 'b2b3*', 'b7b6', 'c2c3*', 'c7c6', 'd2d3*', 'd7d6', 'e2e3*', 'e7e6'];
+    const g = play(moves);
+    expect(g.lost).toEqual({ w: 5, b: 0 });
+    expect(pullTrigger(g, 'f2f3', always)).toBe('f2f3');
+    expect(() => play([...moves, 'f2f3*'])).toThrow();
+    expect(pullTrigger(play([...moves, 'f2f3']), 'f7f6', always)).toBe('f7f6*');
+  });
+  it('never blows up a king or the piece shielding it', () => {
+    const fen = '4r2k/8/8/8/8/8/3B4/4K2R w K - 0 1';
+    const g = play([], fen);
+    expect(pullTrigger(g, 'e1f2', always)).toBe('e1f2');
+    expect(pullTrigger(g, 'd2e3', always)).toBe('d2e3');
+  });
+  it('a mating piece that explodes gives no mate', () => {
+    const fen = '6k1/5ppp/8/8/8/8/8/R3R1K1 w - - 0 1';
+    expect(play(['e1e8'], fen).result?.reason).toBe('checkmate');
+    expect(play(['e1e8*'], fen).result).toBeNull();
+  });
+  it('promotes to a knight', () => {
+    expect(play([], '7k/P7/8/8/8/8/8/K7 w - - 0 1').legal.map(moveUci)).toContain('a7a8n');
   });
 });
 

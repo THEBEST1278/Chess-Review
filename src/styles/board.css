@@ -206,3 +206,23 @@
 .board.board-frogs .cg-wrap piece.knight.black {
   background-image: url('/pieces/frog/bF.svg') !important;
 }
+
+/* Russian Roulette: the bang on the square where a piece blew up. */
+.board-boom {
+  position: absolute;
+  z-index: 5;
+  width: 12.5%;
+  height: 12.5%;
+  display: grid;
+  place-items: center;
+  font-size: 11cqw;
+  line-height: 1;
+  pointer-events: none;
+  animation: boom 0.9s ease-out forwards;
+}
+@keyframes boom {
+  0% { transform: scale(0.3); opacity: 1; }
+  25% { transform: scale(1.5) rotate(8deg); opacity: 1; }
+  60% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1.5); opacity: 0; }
+}

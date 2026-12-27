@@ -2218,3 +2218,17 @@ main {
   color: var(--text-2);
   line-height: 1.55;
 }
+
+.boom-count {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.thinking-dots + .boom-count {
+  margin-left: 12px;
+}
+.boom-text {
+  color: #ff8a5c;
+}

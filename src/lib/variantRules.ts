@@ -1,9 +1,11 @@
 /**
- * Rules for chess with frogs ('f'), which chess.js can't play: a frog moves to
- * any empty square and never captures (so it attacks nothing). All other
- * pieces are normal. Checked against the engine's move generator in
+ * Rules for the variants, which chess.js can't play. A frog ('f') moves to any
+ * empty square and never captures (so it attacks nothing); all other pieces
+ * are normal. In Russian Roulette a moved piece may explode, written as a '*'
+ * after the move ("g1f3*") so a saved game replays the same way. Checked against the engine's move generator in
  * tests/variants.test.ts.
  */
+import { ROULETTE } from '../config/variants';
 import type { PlayResult } from './play';
 import type { Ply } from './pgn';
 import type { Color } from './types';
@@ -19,6 +21,8 @@ export interface Position {
   ep: number | null;
   halfmove: number;
   fullmove: number;
+  /** What stands in the knight's place, for promotions. */
+  knight: 'n' | 'f';
 }
 
 export interface VariantMove {
@@ -35,7 +39,6 @@ const ALL = [...ORTHOGONAL, ...DIAGONAL];
 const KNIGHT = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
 const RAYS: Record<string, number[][]> = { r: ORTHOGONAL, b: DIAGONAL, q: ALL };
 const STEPS: Record<string, number[][]> = { n: KNIGHT, k: ALL };
-const PROMOTIONS = ['q', 'f', 'r', 'b'];
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 const at = (file: number, rank: number) => (file < 0 || file > 7 || rank < 0 || rank > 7 ? -1 : rank * 8 + file);
@@ -43,7 +46,7 @@ export const squareName = (s: number) => 'abcdefgh'[s % 8] + (Math.floor(s / 8) 
 const squareIndex = (name: string) => at(name.charCodeAt(0) - 97, Number(name[1]) - 1);
 export const moveUci = (m: VariantMove) => squareName(m.from) + squareName(m.to) + (m.promotion ?? '');
 
-export function parseFen(fen: string): Position {
+export function parseFen(fen: string, knight: 'n' | 'f' = 'f'): Position {
   const [placement, turn, castling, ep, half, full] = fen.split(' ');
   const board: (Piece | null)[] = Array(64).fill(null);
   placement.split('/').forEach((row, i) => {
@@ -60,6 +63,7 @@ export function parseFen(fen: string): Position {
     ep: !ep || ep === '-' ? null : squareIndex(ep),
     halfmove: Number(half) || 0,
     fullmove: Number(full) || 1,
+    knight,
   };
 }
 
@@ -121,7 +125,7 @@ function pseudoMoves(p: Position): VariantMove[] {
     } else if (x.type === 'p') {
       const up = us === 'w' ? 1 : -1;
       const pawn = (to: number, captured?: string) => {
-        if (to < 8 || to > 55) for (const promotion of PROMOTIONS) moves.push({ from, to, piece: 'p', captured, promotion });
+        if (to < 8 || to > 55) for (const promotion of ['q', p.knight, 'r', 'b']) moves.push({ from, to, piece: 'p', captured, promotion });
         else moves.push({ from, to, piece: 'p', captured });
       };
       const one = at(file, rank + up);
@@ -180,6 +184,7 @@ export function applyMove(p: Position, m: VariantMove): Position {
   }
   const lost = (CASTLING_SQUARES[m.from] ?? '') + (CASTLING_SQUARES[m.to] ?? '');
   return {
+    ...p,
     board,
     turn: other(p.turn),
     castling: [...p.castling].filter((c) => !lost.includes(c)).join(''),
@@ -193,8 +198,8 @@ export function legalMoves(p: Position): VariantMove[] {
   return pseudoMoves(p).filter((m) => !inCheck(applyMove(p, m), p.turn));
 }
 
-function san(m: VariantMove, legal: VariantMove[], next: Position): string {
-  const suffix = inCheck(next) ? (legalMoves(next).length ? '+' : '#') : '';
+function san(m: VariantMove, legal: VariantMove[], next: Position, exploded: boolean): string {
+  const suffix = (exploded ? '💥' : '') + (inCheck(next) ? (legalMoves(next).length ? '+' : '#') : '');
   if (m.piece === 'k' && Math.abs(m.to - m.from) === 2) return (m.to > m.from ? 'O-O' : 'O-O-O') + suffix;
   const from = squareName(m.from);
   const to = squareName(m.to);
@@ -206,10 +211,10 @@ function san(m: VariantMove, legal: VariantMove[], next: Position): string {
   return m.piece.toUpperCase() + which + (m.captured ? 'x' : '') + to + suffix;
 }
 
-/** Neither side can ever mate: bare kings, with frogs or with a single bishop (but not both). */
+/** Neither side can ever mate: bare kings, with frogs or with a single bishop or knight (but not both). */
 function deadPosition(p: Position): boolean {
   const rest = p.board.flatMap((x) => (x && x.type !== 'k' ? [x.type] : []));
-  return rest.every((t) => t === 'f') || (rest.length === 1 && rest[0] === 'b');
+  return rest.every((t) => t === 'f') || (rest.length === 1 && 'bn'.includes(rest[0]));
 }
 
 /** Same position for repetition: pieces, turn, castling, and en passant only if it can be played. */
@@ -218,16 +223,45 @@ function positionKey(p: Position, legal: VariantMove[]): string {
   return toFen({ ...p, ep: ep ? p.ep : null }).split(' ').slice(0, 4).join(' ');
 }
 
+/**
+ * The position after the piece that just moved (`next` = its move played)
+ * explodes, or null if it can't: kings are safe, each side has a limit, and an
+ * explosion never leaves its own king in check (that would be an illegal move).
+ */
+function explode(next: Position, m: VariantMove, lost: number): Position | null {
+  if (m.piece === 'k' || lost >= ROULETTE.maxPerSide) return null;
+  const board = next.board.slice();
+  board[m.to] = null;
+  const after = { ...next, board, ep: null, halfmove: 0 };
+  return inCheck(after, other(next.turn)) ? null : after;
+}
+
+/** Pull the trigger on a legal move: returns it with a '*' if the piece explodes. */
+export function pullTrigger(game: VariantGame, uci: string, rng: () => number): string {
+  const m = game.legal.find((x) => moveUci(x) === uci);
+  if (!m || !explode(applyMove(game.position, m), m, game.lost[game.position.turn])) return uci;
+  return rng() < ROULETTE.chance ? uci + '*' : uci;
+}
+
 export interface VariantGame {
   position: Position;
   plies: Ply[];
   legal: VariantMove[];
   result: PlayResult | null;
+  /** Pieces each side has lost to explosions. */
+  lost: Record<Color, number>;
+  /** Set if the last move exploded: the board just before the bang. */
+  landed: Position | null;
+  /** The game since the last explosion, for engines that don't know about them. */
+  since: { fen: string; moves: string[] };
 }
 
 /** Replay a game from its start. Throws on an illegal move. */
-export function replayVariant(startFen: string, moves: string[]): VariantGame {
-  let position = parseFen(startFen);
+export function replayVariant(startFen: string, moves: string[], knight: 'n' | 'f' = 'f'): VariantGame {
+  let position = parseFen(startFen, knight);
+  const lost = { w: 0, b: 0 };
+  let landed: Position | null = null;
+  let since: VariantGame['since'] = { fen: startFen, moves: [] };
   let legal = legalMoves(position);
   const seen = new Map<string, number>();
   let repeats = 0;
@@ -237,15 +271,27 @@ export function replayVariant(startFen: string, moves: string[]): VariantGame {
     seen.set(key, repeats);
   };
   count();
-  const plies = moves.map((uci, index): Ply => {
+  const plies = moves.map((played, index): Ply => {
+    const exploded = played.endsWith('*');
+    const uci = exploded ? played.slice(0, -1) : played;
     const m = legal.find((x) => moveUci(x) === uci);
     if (!m) throw new Error(`Illegal move ${uci}`);
-    const next = applyMove(position, m);
+    let next = applyMove(position, m);
+    landed = null;
+    since.moves.push(uci);
+    if (exploded) {
+      const after = explode(next, m, lost[position.turn]);
+      if (!after) throw new Error(`${uci} can't explode`);
+      lost[position.turn]++;
+      landed = next;
+      next = after;
+      since = { fen: toFen(next), moves: [] };
+    }
     const ply: Ply = {
       index,
       moveNumber: position.fullmove,
       color: position.turn,
-      san: san(m, legal, next),
+      san: san(m, legal, next, exploded),
       uci,
       from: squareName(m.from),
       to: squareName(m.to),
@@ -269,5 +315,5 @@ export function replayVariant(startFen: string, moves: string[]): VariantGame {
     const reason = !legal.length ? 'stalemate' : deadPosition(position) ? 'insufficient' : repeats >= 3 ? 'repetition' : position.halfmove >= 100 ? 'fifty-move' : null;
     if (reason) result = { result: '1/2-1/2', winner: null, reason };
   }
-  return { position, plies, legal, result };
+  return { position, plies, legal, result, lost, landed, since };
 }

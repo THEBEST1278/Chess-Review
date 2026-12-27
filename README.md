@@ -87,7 +87,9 @@ random legal move. All of these numbers are in **`src/config/play.ts`**.
 - **Variants.** Play → Variants. **Frogs**: each side's knights are replaced by two frogs,
   which jump to any empty square but never capture. The opponent is Fairy-Stockfish 14,
   patched to know the frog (`vendor/fairy-ply/`), because normal Stockfish only knows normal
-  chess. Variants are listed in `src/config/variants.ts`; their rules are in
+  chess. **Russian Roulette**: every moved piece has a 1 in 6 chance to explode, at most five
+  per side (`ROULETTE` in the config), against normal Stockfish, which doesn't plan for the
+  explosions. Variants are listed in `src/config/variants.ts`; their rules are in
   `src/lib/variantRules.ts`, checked against the engine by the tests.
 
 ## Tuning classifications

@@ -44,6 +44,8 @@ interface Props {
   movable?: Movable;
   /** Draw knights as frogs, which can premove to any square and are promoted to with 'f'. */
   frogs?: boolean;
+  /** Square to show an explosion on. */
+  explosion?: string;
 }
 
 const ALL_SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r) as Key));
@@ -80,7 +82,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false }: Props) {
+export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, frogs = false, explosion }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -194,6 +196,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
 
   const badgeSquare = lastMove?.[1];
   const pos = badgeSquare ? squarePosition(badgeSquare, orientation) : null;
+  const boom = explosion ? squarePosition(explosion, orientation) : null;
   const tint = classification ? withAlpha(CLASS_COLORS[classification], 0.42) : 'rgba(255, 214, 102, 0.35)';
 
   return (
@@ -206,6 +209,11 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
           style={{ left: `calc(${(pos.col + 1) * 12.5}% - var(--badge) * 0.62)`, top: `calc(${pos.row * 12.5}% - var(--badge) * 0.38)` }}
         >
           <Badge c={classification} size="var(--badge)" title={false} />
+        </div>
+      )}
+      {boom && (
+        <div key={`boom-${plyKey}`} class="board-boom" aria-hidden="true" style={{ left: `${boom.col * 12.5}%`, top: `${boom.row * 12.5}%` }}>
+          💥
         </div>
       )}
       {pending && (

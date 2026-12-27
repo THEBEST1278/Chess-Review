@@ -3,14 +3,14 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BOT_MIN_THINK_MS, botLevel } from '../config/play';
 import { getInteractiveEngine } from '../engine/interactive';
 import { variantEngine, type EngineFlavor } from '../engine/pool';
-import { VARIANT_MAX_THINK_MS, variantById, type Variant } from '../config/variants';
+import { ROULETTE, VARIANT_MAX_THINK_MS, variantById, type Variant } from '../config/variants';
 import { pickBotMove } from '../lib/botpick';
 import { isPromotion, legalDests, legalUcis, replay } from '../lib/explore';
 import { appendUserMove, botName, buildPlayPgn, describeResult, detectResult, resignation, type PlayResult } from '../lib/play';
 import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
 import { save } from '../lib/storage';
 import type { Color } from '../lib/types';
-import { moveUci, replayVariant, squareName, toFen } from '../lib/variantRules';
+import { moveUci, pullTrigger, replayVariant, squareName, toFen, type Position, type VariantGame } from '../lib/variantRules';
 import { Board } from './Board';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
@@ -64,7 +64,17 @@ interface GameView {
   ucis: string[];
   dests: Map<string, string[]>;
   isPromotion: (from: string, to: string) => boolean;
+  variantGame?: VariantGame;
 }
+
+/** The board draws frogs in place of knights. */
+const boardFen = (p: Position) => toFen(p).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N'));
+
+const PIECE_NAMES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+/** How long an exploding piece stands on its new square first. */
+const FUSE_MS = 350;
+/** How long the explosion gets before Stockfish replies. */
+const BANG_MS = 800;
 
 function viewGame(moves: string[], variant: Variant | undefined): GameView {
   if (!variant) {
@@ -80,7 +90,7 @@ function viewGame(moves: string[], variant: Variant | undefined): GameView {
       isPromotion: (from, to) => isPromotion(fen, from, to),
     };
   }
-  const game = replayVariant(variant.startFen, moves);
+  const game = replayVariant(variant.startFen, moves, variant.knight);
   const dests = new Map<string, string[]>();
   for (const m of game.legal) {
     const from = squareName(m.from);
@@ -88,14 +98,14 @@ function viewGame(moves: string[], variant: Variant | undefined): GameView {
   }
   const ucis = game.legal.map(moveUci);
   return {
-    // The board draws frogs in place of knights.
-    fen: toFen(game.position).replace(/^\S+/, (rows) => rows.replace(/f/g, 'n').replace(/F/g, 'N')),
+    fen: boardFen(game.position),
     turn: game.position.turn,
     plies: game.plies,
     result: game.result,
     ucis,
     dests,
     isPromotion: (from, to) => ucis.includes(`${from}${to}q`),
+    variantGame: game,
   };
 }
 
@@ -122,10 +132,19 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const level = botLevel(initial.level);
   const you = initial.color;
   const variant = variantById(initial.variant);
-  const engine = variant ? variantEngine(variant.id) : flavor;
+  const engine = variant?.engine === 'fairy' ? variantEngine(variant.id) : flavor;
 
   const view = useMemo(() => viewGame(moves, variant), [moves]);
-  const { fen, plies, turn } = view;
+  const { fen, plies, turn, variantGame } = view;
+  /** In Russian Roulette, decide whether the moved piece explodes. */
+  const fire = (uci: string) => (variant?.roulette && variantGame ? pullTrigger(variantGame, uci, Math.random) : uci);
+  // An exploding piece lands first, then blows up (not replayed when a saved game opens).
+  const [detonated, setDetonated] = useState(moves.length);
+  const landed = detonated === moves.length ? null : (variantGame?.landed ?? null);
+  useEffect(() => {
+    const timer = setTimeout(() => setDetonated(moves.length), FUSE_MS);
+    return () => clearTimeout(timer);
+  }, [moves]);
   const result = resigned ? resignation(you) : view.result;
   const last = plies[plies.length - 1];
 
@@ -144,11 +163,17 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     setThinking(true);
     setError(null);
     getInteractiveEngine(engine)
-      .search({ startFen: variant?.startFen ?? START, moves, depth: level.depth, multiPv: level.multiPv, maxMs: variant && VARIANT_MAX_THINK_MS })
+      .search({
+        startFen: variantGame?.since.fen ?? START,
+        moves: variantGame?.since.moves ?? moves,
+        depth: level.depth,
+        multiPv: level.multiPv,
+        maxMs: variant?.engine === 'fairy' ? VARIANT_MAX_THINK_MS : undefined,
+      })
       .then(async (res) => {
         if (!live || !res) return;
-        const uci = pickBotMove(res.lines, level, view.ucis, Math.random);
-        const wait = BOT_MIN_THINK_MS - (performance.now() - started);
+        const uci = fire(pickBotMove(res.lines, level, view.ucis, Math.random));
+        const wait = (variantGame?.landed ? FUSE_MS + BANG_MS : BOT_MIN_THINK_MS) - (performance.now() - started);
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         if (live) setMoves((m) => [...m, uci]);
       })
@@ -198,6 +223,15 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const boardColor = you === 'w' ? 'white' : 'black';
   const outcome = result ? (result.winner === null ? 'draw' : result.winner === you ? 'win' : 'loss') : null;
 
+  const losses = (c: Color) =>
+    variant?.roulette &&
+    variantGame && (
+      <span class="boom-count" title="Pieces lost to explosions">
+        💥 {variantGame.lost[c]}/{ROULETTE.maxPerSide}
+      </span>
+    );
+  const bang = !landed && variantGame?.landed && last && `💥 ${last.color === you ? 'Your' : 'Stockfish’s'} ${PIECE_NAMES[last.promotion ?? last.piece]} exploded!`;
+
   const opponent = (
     <div class={`play-player play-bot ${thinking ? 'is-thinking' : ''}`}>
       <span class="bot-avatar" aria-hidden="true">
@@ -219,6 +253,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         <i />
         <i />
       </span>
+      {losses(you === 'w' ? 'b' : 'w')}
     </div>
   );
 
@@ -229,6 +264,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         <span class="player-name">You</span>
         <span class="player-rating">Playing {you === 'w' ? 'White' : 'Black'}</span>
       </div>
+      {losses(you)}
     </div>
   );
   const userAtBottom = orientation === boardColor;
@@ -239,24 +275,29 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         {userAtBottom ? opponent : youBar}
         <div class="board-row">
           <Board
-            fen={fen}
+            // Until the bang it is never your turn, so premoves still queue.
+            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fen}
             orientation={orientation}
             lastMove={last ? [last.from, last.to] : undefined}
             arrows={[]}
-            inCheck={!!last && /[+#]$/.test(last.san)}
+            inCheck={!landed && !!last && /[+#]$/.test(last.san)}
             plyKey={moves.length}
-            frogs={variant?.id === 'frogs'}
+            frogs={variant?.knight === 'f'}
+            explosion={!landed && variantGame?.landed ? last?.to : undefined}
             movable={{
               // Stays yours while Stockfish thinks, so moves made then become premoves.
               color: result ? undefined : boardColor,
-              dests: yourTurn ? view.dests : new Map(),
+              dests: yourTurn && !landed ? view.dests : new Map(),
               premove: true,
               premoveReset,
               isPromotion: view.isPromotion,
               onMove: (uci) => {
                 if (resigned) return;
                 if (!variant) setMoves((m) => appendUserMove(m, uci, you));
-                else if (yourTurn && view.ucis.includes(uci)) setMoves((m) => (m === moves ? [...m, uci] : m));
+                else if (yourTurn && view.ucis.includes(uci)) {
+                  const shot = fire(uci);
+                  setMoves((m) => (m === moves ? [...m, shot] : m));
+                }
               },
             }}
           />
@@ -266,6 +307,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
 
       <section class="side">
         <div class={`card play-status ${outcome ? 'outcome-' + outcome : ''}`} aria-live="polite">
+          {bang && <strong class="boom-text">{bang}</strong>}
           {result ? (
             <>
               <span class="play-result">{outcome === 'win' ? 'You won!' : outcome === 'loss' ? 'Stockfish won' : 'Draw'}</span>
@@ -301,9 +343,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         </div>
 
         <div class="play-buttons">
-          <button class="btn" onClick={takeBack} disabled={!canTakeBack} title="Undo your last move and Stockfish's reply">
-            Take back
-          </button>
+          {!variant?.roulette && (
+            <button class="btn" onClick={takeBack} disabled={!canTakeBack} title="Undo your last move and Stockfish's reply">
+              Take back
+            </button>
+          )}
           {!result &&
             (confirmResign ? (
               <button
