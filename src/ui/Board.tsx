@@ -2,7 +2,7 @@ import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { DrawBrush, DrawShape } from '@lichess-org/chessground/draw';
 import { premove } from '@lichess-org/chessground/premove';
-import type { Key } from '@lichess-org/chessground/types';
+import type { Key, Piece } from '@lichess-org/chessground/types';
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
@@ -43,14 +43,12 @@ interface Props {
   /** Changes on every navigation so the badge animation replays. */
   plyKey: number | string;
   movable?: Movable;
-  /** Draw knights as another piece, with its own premoves and promotion letter. */
-  knight?: 'n' | 'f' | 'w';
+  /** What a pawn can become, as letters; in the FEN too, 'f' is a frog and 'w' a wildebeest. */
+  promotions?: string[];
   /** Squares covered in fog. */
   fog?: string[];
-  /** Square to show an explosion on. */
-  explosion?: string;
-  /** The explosion takes the squares around it too. */
-  bigExplosion?: boolean;
+  /** Explosions to show; big ones cover the squares around them too. */
+  booms?: { square: string; big: boolean }[];
   /** Square a meteor is about to hit. */
   meteor?: string;
   /** Snails on the board, and where each crawls next if that is about to happen. */
@@ -59,7 +57,51 @@ interface Props {
 
 const ALL_SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r) as Key));
 
-const KNIGHT_NAMES = { n: 'knight', f: 'frog', w: 'wildebeest' };
+export const ROLES: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn', f: 'frog', w: 'wildebeest', l: 'snail' };
+const PROMOTIONS = ['q', 'n', 'r', 'b'];
+
+/** Chessground only reads normal pieces from a FEN; this knows the variant ones too. */
+export function piecesOf(fen: string): Map<Key, Piece> {
+  const pieces = new Map<Key, Piece>();
+  fen.split(' ')[0].split('/').forEach((row, i) => {
+    let file = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) file += Number(ch);
+      else pieces.set(('abcdefgh'[file++] + (8 - i)) as Key, { role: ROLES[ch.toLowerCase()] as Piece['role'], color: ch === ch.toLowerCase() ? 'black' : 'white' });
+    }
+  });
+  return pieces;
+}
+
+/** The other way around: the first field of a FEN. */
+export function boardOf(pieces: Map<Key, Piece>): string {
+  const letters = Object.fromEntries(Object.entries(ROLES).map(([l, role]) => [role, l]));
+  return [...'87654321']
+    .map((rank) =>
+      [...'abcdefgh']
+        .map((file) => {
+          const piece = pieces.get((file + rank) as Key);
+          if (!piece) return '1';
+          return piece.color === 'white' ? letters[piece.role].toUpperCase() : letters[piece.role];
+        })
+        .join('')
+        .replace(/1+/g, (gap) => String(gap.length)),
+    )
+    .join('/');
+}
+
+const VARIANT_PIECES = /^\S*[fw]/i;
+
+/** Make the board show these pieces, moving only what changed. */
+export function showPieces(cg: Api, target: Map<Key, Piece>): void {
+  const diff = new Map<Key, Piece | undefined>();
+  for (const key of cg.state.pieces.keys()) if (!target.has(key)) diff.set(key, undefined);
+  for (const [key, piece] of target) {
+    const now = cg.state.pieces.get(key);
+    if (now?.role !== piece.role || now.color !== piece.color) diff.set(key, piece);
+  }
+  if (diff.size) cg.setPieces(diff);
+}
 
 /** A knight's jump, or one square longer. */
 function wildebeestReaches(from: string, to: string): boolean {
@@ -74,13 +116,6 @@ const brushes: Record<string, DrawBrush> = {
   yellow: { key: 'y', color: '#e68f00', opacity: 1, lineWidth: 10 },
 };
 for (const [c, color] of Object.entries(CLASS_COLORS)) brushes[c] = { key: `c-${c}`, color, opacity: 0.9, lineWidth: 11 };
-
-const PROMOTION_PIECES = [
-  ['q', 'queen'],
-  ['n', 'knight'],
-  ['r', 'rook'],
-  ['b', 'bishop'],
-] as const;
 
 interface PendingPromotion {
   from: string;
@@ -99,7 +134,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, knight = 'n', fog, explosion, bigExplosion = false, meteor, snails }: Props) {
+export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -123,7 +158,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
   useEffect(() => {
     if (!el.current) return;
     api.current = Chessground(el.current, {
-      fen,
+      fen: VARIANT_PIECES.test(fen) ? '8/8/8/8/8/8/8/8' : fen,
       orientation,
       coordinates: prefs.coordinates,
       disableContextMenu: true,
@@ -167,8 +202,10 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
       cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
       return;
     }
+    const mixed = VARIANT_PIECES.test(fen);
+    if (mixed) showPieces(cg, piecesOf(fen));
     cg.set({
-      fen,
+      ...(!mixed && { fen }),
       orientation,
       turnColor: turn,
       check: inCheck,
@@ -181,16 +218,20 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
     // Chessground works out premoves itself, but would give a frog or wildebeest a knight's.
     // Only while waiting: it would draw these on our own turn too.
     cg.state.premovable.customDests = undefined;
-    if (knight !== 'n' && turn !== movable?.color) {
+    if (mixed && turn !== movable?.color) {
       const dests = new Map<Key, Key[]>();
-      dests.get = (key) => (cg.state.pieces.get(key)?.role === 'knight' ? ALL_SQUARES.filter((s) => s !== key && (knight === 'f' || wildebeestReaches(key, s))) : premove(cg.state, key));
+      dests.get = (key) => {
+        const role: string | undefined = cg.state.pieces.get(key)?.role;
+        if (role === 'frog') return ALL_SQUARES.filter((s) => s !== key);
+        return role === 'wildebeest' ? ALL_SQUARES.filter((s) => wildebeestReaches(key, s)) : premove(cg.state, key);
+      };
       cg.state.premovable.customDests = dests;
     }
     cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
     // Our turn again: fire the queued premove (chessground drops it if it is no longer legal).
     if (!premoveOn) cg.cancelPremove();
     else if (turn === movable?.color) cg.playPremove();
-  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn, fog?.join(), knight]);
+  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn, fog?.join()]);
 
   const choosePromotion = (piece: string | null) => {
     const p = pending;
@@ -214,11 +255,10 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
   const badgeSquare = lastMove?.[1];
   const pos = badgeSquare ? squarePosition(badgeSquare, orientation) : null;
   const fall = meteor ? squarePosition(meteor, orientation) : null;
-  const boom = explosion ? squarePosition(explosion, orientation) : null;
   const tint = classification ? withAlpha(CLASS_COLORS[classification], 0.42) : 'rgba(255, 214, 102, 0.35)';
 
   return (
-    <div class={`board ${movable?.color ? 'board-movable' : ''} ${knight === 'f' ? 'board-frogs' : knight === 'w' ? 'board-wildebeests' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
+    <div class={`board ${movable?.color ? 'board-movable' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
       <div ref={el} class="board-cg" />
       {pos && classification && prefs.badges && (
         <div
@@ -239,11 +279,14 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
           <img key={color} class="board-snail" src={`pieces/snail/${color}L.svg`} alt={`${color === 'w' ? 'White' : 'Black'} snail on ${square}`} draggable={false} style={place(square)} />,
         ];
       })}
-      {boom && (
-        <div key={`boom-${plyKey}`} class={`board-boom ${bigExplosion ? 'board-boom-big' : ''}`} aria-hidden="true" style={{ left: `${boom.col * 12.5}%`, top: `${boom.row * 12.5}%` }}>
-          💥
-        </div>
-      )}
+      {booms?.map(({ square, big }) => {
+        const { col, row } = squarePosition(square, orientation);
+        return (
+          <div key={`boom-${plyKey}-${square}`} class={`board-boom ${big ? 'board-boom-big' : ''}`} aria-hidden="true" style={{ left: `${col * 12.5}%`, top: `${row * 12.5}%` }}>
+            💥
+          </div>
+        );
+      })}
       {fall && (
         <div key={`meteor-${plyKey}`} class="board-meteor" aria-hidden="true" style={{ left: `${fall.col * 12.5}%`, top: `${fall.row * 12.5}%` }}>
           ☄️
@@ -251,11 +294,11 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
       )}
       {pending && (
         <div class="promo-backdrop" onClick={() => choosePromotion(null)}>
-          <div class="promo cg-wrap" role="dialog" aria-label="Promote to" onClick={(e) => e.stopPropagation()}>
-            {PROMOTION_PIECES.map(([letter, role]) => (
-              <button key={letter} type="button" class="promo-btn" onClick={() => choosePromotion(letter === 'n' ? knight : letter)} aria-label={`Promote to ${letter === 'n' ? KNIGHT_NAMES[knight] : role}`}>
+          <div class={`promo cg-wrap ${promotions.length > 4 ? 'promo-many' : ''}`} role="dialog" aria-label="Promote to" onClick={(e) => e.stopPropagation()}>
+            {promotions.map((letter) => (
+              <button key={letter} type="button" class="promo-btn" onClick={() => choosePromotion(letter)} aria-label={`Promote to ${ROLES[letter]}`}>
                 {/* chessground's <piece> element, so its piece-set CSS draws the icon */}
-                {h('piece', { class: `${role} ${pending.color}` })}
+                {h('piece', { class: `${ROLES[letter]} ${pending.color}` })}
               </button>
             ))}
           </div>

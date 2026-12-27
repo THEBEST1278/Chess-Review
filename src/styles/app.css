@@ -2219,6 +2219,94 @@ main {
   line-height: 1.55;
 }
 
+/* The playground: board editor, pieces to pick from, rules to mix. */
+.playground {
+  display: grid;
+  gap: 14px;
+  scroll-margin-top: 12px;
+}
+.playground-board {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+.palette.cg-wrap {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 3px;
+  width: 100%;
+  height: auto;
+}
+.palette-piece {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--board-dark, #8195a8);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.palette-piece.on {
+  box-shadow: 0 0 0 3px var(--accent);
+  z-index: 1;
+}
+.palette-piece piece {
+  position: absolute;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  transform: none;
+  pointer-events: none;
+}
+.playground-tools,
+.rule-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.playground-tools .btn.on {
+  border-color: var(--accent);
+  color: var(--accent-2);
+}
+.rule-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: 21px;
+  cursor: pointer;
+}
+.rule-chip.on {
+  color: var(--text);
+  border-color: var(--accent);
+  background: rgba(226, 181, 90, 0.16);
+}
+.playground .variant-rules {
+  margin: 0;
+}
+.setup-problem {
+  margin: 0;
+  text-align: center;
+  font-weight: 700;
+  color: #ff8a5c;
+}
+.setup-problem:empty {
+  display: none;
+}
+
 .boom-count {
   margin-left: auto;
   font-size: 13px;
@@ -2226,7 +2314,8 @@ main {
   color: var(--text-2);
   white-space: nowrap;
 }
-.thinking-dots + .boom-count {
+.thinking-dots + .boom-count,
+.turn-chip + .boom-count {
   margin-left: 12px;
 }
 .boom-text {

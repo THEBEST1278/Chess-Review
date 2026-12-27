@@ -8,6 +8,8 @@ export interface Variant extends Rules {
   /** Short rules, one per line. */
   howTo: string[];
   startFen: string;
+  /** The engine's name for these rules, if not the id. */
+  engineId?: string;
   /** Image in public/pieces, without the extension. */
   icon: string;
   /** 'stockfish' if every position is normal chess, 'fairy' if it needs the patched engine. */

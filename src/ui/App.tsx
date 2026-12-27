@@ -11,6 +11,7 @@ import {
   playerColor,
   type ChessComGame,
 } from '../lib/chesscom';
+import { CUSTOM_ID } from '../lib/custom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
 import { secretQueenStart } from '../lib/variantRules';
 import { variantById } from '../config/variants';
@@ -67,11 +68,11 @@ function sourceFromPgn(pgn: string, rememberedUser: string): GameSource {
 export function App() {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [filters, setFilters] = useState<Filters>({ time: 'all', result: 'all' });
-  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend|variant)$/.test(location.hash) ? 'play' : 'chesscom'));
-  const [playMode, setPlayMode] = useState<PlayMode>(() => (location.hash === '#friend' ? 'friend' : location.hash === '#variant' ? 'variants' : 'stockfish'));
+  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend|variant|playground)$/.test(location.hash) ? 'play' : 'chesscom'));
+  const [playMode, setPlayMode] = useState<PlayMode>(() => (location.hash === '#friend' ? 'friend' : /^#(variant|playground)$/.test(location.hash) ? 'variants' : 'stockfish'));
   const [source, setSource] = useState<GameSource | null>(null);
   const [play, setPlay] = useState<SavedGame | null>(gameForHash);
-  const [friend, setFriend] = useState<FriendGame | null>(() => (location.hash === '#friend' ? unfinishedFriendGame() : null));
+  const [friend, setFriend] = useState<FriendGame | null>(() => (location.hash === '#friend' ? unfinishedFriendGame() : location.hash === '#playground' ? unfinishedFriendGame(true) : null));
   const [preset, setPreset] = useState<AnalysisPreset>(() => {
     const p = load<string>('preset', 'standard');
     return p in ANALYSIS_PRESETS ? (p as AnalysisPreset) : 'standard';
@@ -100,10 +101,10 @@ export function App() {
     const onPop = () => {
       if (location.hash !== '#review') setSource(null);
       if (!/^#(play|variant)$/.test(location.hash)) setPlay(null);
-      if (location.hash !== '#friend') setFriend(null);
+      if (!/^#(friend|playground)$/.test(location.hash)) setFriend(null);
     };
     window.addEventListener('popstate', onPop);
-    const stale = location.hash === '#review' || (/^#(play|variant)$/.test(location.hash) && !play) || (location.hash === '#friend' && !friend);
+    const stale = location.hash === '#review' || (/^#(play|variant)$/.test(location.hash) && !play) || (/^#(friend|playground)$/.test(location.hash) && !friend);
     if (stale) history.replaceState(null, '', location.pathname + location.search);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -173,7 +174,7 @@ export function App() {
   };
 
   const back = () => {
-    if (/^#(review|play|friend|variant)$/.test(location.hash)) history.back();
+    if (/^#(review|play|friend|variant|playground)$/.test(location.hash)) history.back();
     else {
       setSource(null);
       setPlay(null);
@@ -191,8 +192,9 @@ export function App() {
 
   const startFriend = (g: FriendGame) => {
     saveFriendGame(g);
+    setTab('play');
     setFriend(g);
-    history.pushState(null, '', '#friend');
+    history.pushState(null, '', g.custom ? '#playground' : '#friend');
     window.scrollTo(0, 0);
   };
 
@@ -288,8 +290,14 @@ export function App() {
                 const g = unfinishedGame(SAVED_VARIANT_KEY);
                 if (g) startPlay(g);
               },
+              onPlayCustom: (custom, color, level) => startPlay({ variant: CUSTOM_ID, custom, color, level, moves: [], resigned: false, startedAt: Date.now() }),
+              savedCustomFriendGame: tab === 'play' && playMode === 'variants' ? unfinishedFriendGame(true) : null,
+              onResumeCustomFriend: () => {
+                const g = unfinishedFriendGame(true);
+                if (g) startFriend(g);
+              },
               savedFriendGame: tab === 'play' && playMode === 'friend' ? unfinishedFriendGame() : null,
-              onPlayFriend: (white, black, autoFlip) => startFriend({ white, black, autoFlip, moves: [], ended: null, startedAt: Date.now() }),
+              onPlayFriend: (white, black, autoFlip, custom) => startFriend({ white, black, autoFlip, custom, moves: [], ended: null, startedAt: Date.now() }),
               onResumeFriend: () => {
                 const g = unfinishedFriendGame();
                 if (g) startFriend(g);

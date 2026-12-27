@@ -8,11 +8,13 @@ export type ColorChoice = Color | 'random';
 
 interface Props {
   saved: SavedGame | null;
+  /** Starting is not possible right now. */
+  disabled?: boolean;
   onStart: (color: Color, level: number) => void;
   onResume: () => void;
 }
 
-export function PlaySetup({ saved, onStart, onResume }: Props) {
+export function PlaySetup({ saved, disabled, onStart, onResume }: Props) {
   const [color, setColor] = useState<ColorChoice>(() => load<ColorChoice>('playColor', 'w'));
   const [level, setLevel] = useState<number>(() => load('playLevel', 3));
   const info = botLevel(level);
@@ -76,7 +78,7 @@ export function PlaySetup({ saved, onStart, onResume }: Props) {
         </p>
       </div>
 
-      <button class="btn btn-primary btn-lg" onClick={start}>
+      <button class="btn btn-primary btn-lg" disabled={disabled} onClick={start}>
         {saved ? 'Start a new game' : 'Start game'}
       </button>
     </div>

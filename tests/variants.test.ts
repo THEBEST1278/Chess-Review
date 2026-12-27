@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { seededRng } from '../src/lib/botpick';
 import { ATOMIC, FOG_OF_WAR, FROGS, METEOR_GAP, METEORS, SECRET_QUEEN, SNAIL_CHESS, WILDEBEEST } from '../src/config/variants';
 import { foggedSan, foggedView, guessPosition, visibleSquares, vote } from '../src/lib/fog';
+import { customFen, customVariant, isSetup, KINGS_ONLY, mirrored, NEW_SETUP, placePiece, setupProblem, START_BOARD, variantOf, type CustomRules } from '../src/lib/custom';
 import { refuges, searchWithSnails, snailPlan } from '../src/lib/snail';
 import {
   applyMove,
@@ -360,7 +361,7 @@ describe('atomic', () => {
     expect(board(g)).toBe('k7/8/3p4/8/8/8/8/K7');
     expect(g.plies[0].san).toBe('exd5💥');
     expect(g.destroyed[0].map((d) => d.type).sort()).toEqual(['n', 'p', 'p', 'r']);
-    expect(g.blasts).toEqual(['d5']);
+    expect(g.bangs).toEqual([{ boom: 'd5' }]);
     expect(toFen(g.landed!)).toContain('2npr3/3P4');
   });
   it('blowing up the king wins', () => {
@@ -423,6 +424,91 @@ describe('meteors', () => {
   });
 });
 
+/** Kings, a few of everything, and sometimes snails, thrown on the board. */
+function randomSetup(rng: () => number, rules: CustomRules) {
+  const board: string[] = Array(64).fill('1');
+  const put = (letter: string) => {
+    const pawn = letter.toLowerCase() === 'p';
+    const square = Math.floor(rng() * 64);
+    if (board[square] === '1' && !(pawn && (square < 8 || square > 55))) board[square] = letter;
+    else put(letter);
+  };
+  ['K', 'k'].forEach(put);
+  if (rng() < 0.7) put('L');
+  if (rng() < 0.7) put('l');
+  const n = 4 + Math.floor(rng() * 14);
+  for (let i = 0; i < n; i++) {
+    const letter = 'pppnbrqfw'[Math.floor(rng() * 9)];
+    put(rng() < 0.5 ? letter : letter.toUpperCase());
+  }
+  const rows = Array.from({ length: 8 }, (_, r) => board.slice(r * 8, r * 8 + 8).join('')).join('/');
+  const variant = customVariant({ board: rows, rules });
+  return { fen: variant.startFen, variant };
+}
+
+describe('playground', () => {
+  it('works out castling from where kings and rooks stand', () => {
+    expect(customFen(START_BOARD)).toBe(NORMAL);
+    expect(customFen('r3k3/8/8/8/8/8/8/4K2R')).toContain(' w Kq - ');
+    expect(customFen('4k3/8/8/8/8/8/8/R2K3R')).toContain(' w - - ');
+  });
+  it('explains what is wrong with a board', () => {
+    const problem = (board: string, rules: Partial<CustomRules> = {}) => setupProblem({ board, rules: { ...NEW_SETUP.rules, ...rules } });
+    expect(problem(START_BOARD)).toBeNull();
+    expect(problem('8/8/8/8/8/8/8/4K3')).toMatch(/Black needs a king/);
+    expect(problem('4k3/8/8/8/8/8/8/K3K3')).toMatch(/only have one king/);
+    expect(problem('4k3/8/8/8/8/8/8/P3K3')).toMatch(/Pawns/);
+    expect(problem('4k3/8/8/8/8/8/8/K3R3')).toMatch(/right away/);
+    expect(problem(KINGS_ONLY)).toMatch(/Nobody/);
+    expect(problem('4k3/8/8/8/8/8/LL6/K7')).toMatch(/one snail/);
+    expect(problem('8/8/8/3kK3/8/8/8/Q7')).toMatch(/right away/);
+    expect(problem('8/8/8/3kK3/8/8/8/Q7', { atomic: true })).toBeNull();
+  });
+  it('edits the board', () => {
+    expect(placePiece(KINGS_ONLY, 'd4', 'F')).toBe('4k3/8/8/8/3F4/8/8/4K3');
+    expect(placePiece(KINGS_ONLY, 'd4', 'K')).toBe('4k3/8/8/8/3K4/8/8/8');
+    expect(placePiece('4k3/8/8/8/3F4/8/8/4K3', 'd4', null)).toBe(KINGS_ONLY);
+    expect(mirrored('4k3/pppppppp/8/8/8/8/PPPPPPPP/RFBQKBWR')).toBe('rfbqkbwr/pppppppp/8/8/8/8/PPPPPPPP/RFBQKBWR');
+    expect(isSetup(NEW_SETUP)).toBe(true);
+    for (const board of ['', '9/8/8/8/8/8/8/8', 'x7/8/8/8/8/8/8/8', '8/8/8/8/8/8/8']) expect(isSetup({ ...NEW_SETUP, board })).toBe(false);
+    expect(isSetup(null)).toBe(false);
+  });
+  it('is rebuilt from a saved game', () => {
+    const v = variantOf({ variant: 'custom', custom: { board: 'rfbqkbwr/pppppppp/8/8/8/8/PPPPPPPP/RFBQKBWR', rules: { atomic: true, meteors: true, roulette: false } } })!;
+    expect(v).toMatchObject({ name: 'Custom · Atomic + Meteors', engineId: 'customatomic', noTakeBack: true, snails: false });
+    expect(variantOf({ variant: 'frogs' })).toBe(FROGS);
+    expect(variantOf({})).toBeUndefined();
+  });
+  it('snails survive explosions and meteors', () => {
+    const v = customVariant({ board: '4k3/8/8/3pl3/4P3/8/8/4K3', rules: { atomic: true, meteors: true, roulette: false } });
+    const g = replayVariant(v.startFen, ['e4d5'], v);
+    expect(toFen(g.position)).toContain('4l3');
+    expect(() => replayVariant(v.startFen, ['e4d5@e5'], v)).toThrow();
+  });
+  it('every rule at once still makes complete, replayable games', () => {
+    const rng = seededRng(5);
+    const reasons = new Set<string>();
+    let both = 0;
+    for (let i = 0; i < 60; i++) {
+      const { fen, variant } = randomSetup(rng, { atomic: true, meteors: true, roulette: true });
+      if (setupProblem({ board: fen.split(' ')[0], rules: { atomic: true, meteors: true, roulette: true } })) continue;
+      const moves: string[] = [];
+      let g = replayVariant(fen, moves, variant);
+      while (!g.result && moves.length < 80) {
+        const m = watchSky(g, pullTrigger(g, moveUci(g.legal[Math.floor(rng() * g.legal.length)]), rng), rng);
+        if (/\*@/.test(m)) both++;
+        moves.push(m);
+        g = replayVariant(fen, moves, variant);
+        // Whoever just moved is never left in check.
+        if (!g.result) expect(inCheck(g.position, g.position.turn === 'w' ? 'b' : 'w')).toBe(false);
+      }
+      reasons.add(g.result?.reason ?? 'unfinished');
+    }
+    expect(both).toBeGreaterThan(5);
+    expect(reasons.size).toBeGreaterThan(3);
+  });
+});
+
 describe('agrees with the engine', () => {
   const out: string[] = [];
   let run: (cmd: string) => void;
@@ -471,4 +557,29 @@ describe('agrees with the engine', () => {
     const nodes = Number(out.join('\n').match(/Nodes searched: (\d+)/)?.[1]);
     expect(perft(parseFen(fen, variant), depth)).toBe(nodes);
   });
+
+  it.each([false, true])('on random playground boards (atomic: %s)', (atomic) => {
+    const rng = seededRng(atomic ? 11 : 12);
+    const wrong: string[] = [];
+    let checked = 0;
+    for (let i = 0; i < 400; i++) {
+      const { fen, variant } = randomSetup(rng, { ...NEW_SETUP.rules, atomic });
+      // White moving, and Black making the move after which the snails crawl.
+      for (const [turn, move] of [['w', 2], ['b', 3]] as const) {
+        const start = fen.replace(' w ', ` ${turn} `).replace(/1$/, String(move));
+        const p = parseFen(start, variant);
+        if (inCheck(p, turn === 'w' ? 'b' : 'w')) continue;
+        out.length = 0;
+        run(`setoption name UCI_Variant value ${variant.engineId}`);
+        run(`position fen ${start}`);
+        run('go perft 2');
+        const nodes = Number(out.join('\n').match(/Nodes searched: (\d+)/)?.[1]);
+        checked++;
+        const mine = perft(p, 2);
+        if (mine !== nodes) wrong.push(`${start}: engine ${nodes}, rules ${mine}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(checked).toBeGreaterThan(300);
+  }, 30_000);
 });

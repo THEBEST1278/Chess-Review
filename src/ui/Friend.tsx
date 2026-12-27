@@ -1,16 +1,15 @@
-import { Chess } from 'chess.js';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { isPromotion, legalDests, replay } from '../lib/explore';
+import { isSetup, variantOf, type CustomSetup } from '../lib/custom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
-import { agreedDraw, appendUserMove, buildFriendPgn, describeFriendResult, detectResult, resignation, type PlayResult } from '../lib/play';
+import { agreedDraw, appendUserMove, buildFriendPgn, describeFriendResult, resignation, type PlayResult } from '../lib/play';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { Board } from './Board';
 import { openBoardSettings } from './BoardSettings';
 import { MoveList } from './MoveList';
-import { pliesOf } from './Play';
 import type { GameSource } from './Review';
 import { isTyping } from './theme';
+import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, useLanding, useReplay, viewGame, withLuck } from './variantView';
 
 /** A two-player game on one device, saved in localStorage after every move. */
 export interface FriendGame {
@@ -22,26 +21,29 @@ export interface FriendGame {
   /** Set when the players ended the game themselves. */
   ended: { by: 'draw' } | { by: 'resign'; color: Color } | null;
   startedAt: number;
+  /** The playground: this game's own pieces and rules. Normal chess when missing. */
+  custom?: CustomSetup;
 }
 
 const FRIEND_GAME_KEY = 'friendGame';
-const START = new Chess().fen();
+const CUSTOM_FRIEND_GAME_KEY = 'customFriendGame';
 /** Long enough to see the move land before the board turns around. */
 const FLIP_DELAY_MS = 450;
 
-export const saveFriendGame = (g: FriendGame) => save(FRIEND_GAME_KEY, g);
+export const saveFriendGame = (g: FriendGame) => save(g.custom ? CUSTOM_FRIEND_GAME_KEY : FRIEND_GAME_KEY, g);
 
-function resultOf(chess: Chess, ended: FriendGame['ended']): PlayResult | null {
+function resultOf(played: PlayResult | null, ended: FriendGame['ended']): PlayResult | null {
   if (ended) return ended.by === 'draw' ? agreedDraw() : resignation(ended.color);
-  return detectResult(chess);
+  return played;
 }
 
 /** The saved two-player game, if it is still in progress (and not corrupt). */
-export function unfinishedFriendGame(): FriendGame | null {
-  const g = load<FriendGame | null>(FRIEND_GAME_KEY, null);
+export function unfinishedFriendGame(custom = false): FriendGame | null {
+  const g = load<FriendGame | null>(custom ? CUSTOM_FRIEND_GAME_KEY : FRIEND_GAME_KEY, null);
   try {
+    if (custom && !isSetup(g?.custom)) return null;
     if (!g || g.ended || typeof g.white !== 'string' || typeof g.black !== 'string' || !Array.isArray(g.moves) || !g.moves.length) return null;
-    return detectResult(replay(START, g.moves)) ? null : g;
+    return viewGame(g.moves, variantOf(g)).result ? null : g;
   } catch {
     return null;
   }
@@ -60,13 +62,20 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
   const [confirm, setConfirm] = useState<'draw' | 'resign' | null>(null);
   const names = { w: initial.white, b: initial.black };
 
-  const chess = useMemo(() => replay(START, moves), [moves]);
-  const plies = useMemo(() => pliesOf(chess), [chess]);
-  const fen = chess.fen();
-  const turn = chess.turn();
+  const [variant] = useState(() => variantOf(initial));
+  const view = useMemo(() => viewGame(moves, variant), [moves]);
+  const { fen, plies, turn, variantGame } = view;
+  const { landed, meteor, show } = useLanding(variantGame, moves);
   const toMove = turn === 'w' ? 'white' : 'black';
-  const result = resultOf(chess, ended);
+  const result = resultOf(view.result, ended);
   const last = plies[plies.length - 1];
+  // A finished game with its own rules can't go to the review, so it is replayed here.
+  const canReplay = !!variant && !!result && plies.length > 0;
+  const { at, goTo, reset: resetReplay } = useReplay(canReplay, plies.length);
+  const shown = canReplay ? plies[at - 1] : last;
+  const snailInfo = snailState(variant, shown?.fenAfter ?? variant?.startFen ?? '', !!result);
+  const owner = (c: Color) => ({ name: names[c], own: `${names[c]}’s` });
+  const shownFen = landed ? boardFen(landed) : canReplay ? revealed(shown?.fenAfter ?? variant!.startFen) : fen;
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.autoFlip ? toMove : 'white');
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
 
@@ -76,7 +85,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
 
   useEffect(() => {
     if (!autoFlip || result) return;
-    const timer = setTimeout(() => setOrientation(toMove), FLIP_DELAY_MS);
+    const timer = setTimeout(() => setOrientation(toMove), show + FLIP_DELAY_MS);
     return () => clearTimeout(timer);
   }, [moves, autoFlip]);
 
@@ -103,6 +112,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
         <span class="player-rating">{c === 'w' ? 'White' : 'Black'}</span>
       </div>
       {!result && turn === c && <span class="turn-chip">Your turn</span>}
+      {variant?.roulette && <RouletteCount moves={moves.slice(0, canReplay ? at : undefined)} color={c} />}
     </div>
   );
   const bottom: Color = orientation === 'white' ? 'w' : 'b';
@@ -113,20 +123,27 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
         {bar(bottom === 'w' ? 'b' : 'w')}
         <div class="board-row">
           <Board
-            fen={fen}
+            fen={shownFen}
             orientation={orientation}
-            lastMove={last ? [last.from, last.to] : undefined}
+            lastMove={shown ? [shown.from, shown.to] : undefined}
             arrows={[]}
-            inCheck={!!last && /[+#]$/.test(last.san)}
-            plyKey={moves.length}
+            inCheck={!landed && !!shown && /[+#]/.test(shown.san)}
+            plyKey={canReplay ? at : moves.length}
+            promotions={variant?.promotions}
+            booms={landed ? undefined : booms(variantGame, shown, variant)}
+            meteor={meteor}
+            snails={snailInfo?.onBoard}
             movable={{
-              color: result ? undefined : toMove,
-              dests: result ? new Map() : legalDests(fen),
-              isPromotion: (from, to) => isPromotion(fen, from, to),
+              color: result || landed ? undefined : toMove,
+              dests: result || landed ? new Map() : view.dests,
+              isPromotion: view.isPromotion,
               onMove: (uci) => {
                 if (ended) return;
                 setConfirm(null);
-                setMoves((m) => appendUserMove(m, uci, turn));
+                const played = withLuck(uci, variant, variantGame);
+                // A board that lags the game (after a take-back, say) is never trusted.
+                if (variant) setMoves((m) => (m === moves && view.ucis.includes(uci) ? [...m, played] : m));
+                else setMoves((m) => appendUserMove(m, uci, turn));
               },
             }}
           />
@@ -143,7 +160,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
                 {describeFriendResult(result, names)} · {result.result.replace('1/2-1/2', '½–½')}
               </span>
               <div class="play-actions">
-                {moves.length > 0 && (
+                {moves.length > 0 && !variant && (
                   <button class="btn btn-primary" onClick={review}>
                     Review this game
                   </button>
@@ -156,13 +173,17 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
           ) : (
             <>
               <span class="play-result">{names[turn]} to move</span>
-              <span class="muted">{chess.inCheck() ? 'Check!' : 'Pass the device after each move.'}</span>
+              <span class="muted">{!landed && !!last && /[+#]/.test(last.san) ? 'Check!' : 'Pass the device after each move.'}</span>
             </>
           )}
+          {!landed && <BangNews game={variantGame} ply={shown} owner={owner} bad={() => true} />}
+          {!result && snailInfo?.hunted && <strong class="boom-text">🐌 {names[turn]}, move your king or the snail gets it!</strong>}
+          {!result && snailInfo && <span class="muted">🐌 {snailInfo.clock}</span>}
         </div>
 
+        {canReplay && <ReplayControls at={at} length={plies.length} goTo={goTo} />}
         <div class="card moves-card">
-          <MoveList plies={plies} moves={[]} current={plies.length} onSelect={() => undefined} badges={false} />
+          <MoveList plies={plies} moves={[]} current={canReplay ? at : plies.length} onSelect={canReplay ? goTo : () => undefined} badges={false} />
           {!plies.length && <p class="muted play-empty">{names.w} moves first.</p>}
         </div>
 
@@ -173,9 +194,19 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
         </label>
 
         <div class="play-buttons">
-          <button class="btn" onClick={() => setMoves(moves.slice(0, -1))} disabled={!moves.length || !!ended} title="Undo the last move">
-            Take back
-          </button>
+          {!variant?.noTakeBack && (
+            <button
+              class="btn"
+              onClick={() => {
+                resetReplay();
+                setMoves(moves.slice(0, -1));
+              }}
+              disabled={!moves.length || !!ended}
+              title="Undo the last move"
+            >
+              Take back
+            </button>
+          )}
           {!result && (
             <>
               <button

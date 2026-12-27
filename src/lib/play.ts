@@ -72,9 +72,10 @@ export function describeResult(r: PlayResult, userColor: Color): string {
 
 /** The same for two named players: "Ana won by checkmate", "Ben resigned", "Draw by agreement". */
 export function describeFriendResult(r: PlayResult, names: Record<Color, string>): string {
+  if (r.reason === 'snail') return r.winner === null ? 'The snails caught both kings' : `The snail caught ${names[r.winner === 'w' ? 'b' : 'w']}’s king`;
   if (r.winner === null) return DRAW_TEXT[r.reason] ?? 'Draw';
   if (r.reason === 'resignation') return `${names[r.winner === 'w' ? 'b' : 'w']} resigned`;
-  return `${names[r.winner]} won by ${r.reason}`;
+  return `${names[r.winner]} won by ${r.reason === 'explosion' ? 'blowing up the king' : r.reason}`;
 }
 
 export function botName(level: BotLevel): string {

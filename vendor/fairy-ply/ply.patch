@@ -76,7 +76,7 @@ index b8def1c..e136d17 100644
  
  struct PieceMap : public std::map<PieceType, const PieceInfo*> {
 diff --git a/src/position.cpp b/src/position.cpp
-index f51e349..0b211e2 100644
+index f51e349..839cb7b 100644
 --- a/src/position.cpp
 +++ b/src/position.cpp
 @@ -925,6 +925,10 @@ bool Position::legal(Move m) const {
@@ -90,17 +90,35 @@ index f51e349..0b211e2 100644
    // Illegal checks
    if ((!checking_permitted() || (sittuyin_promotion() && type_of(m) == PROMOTION) || (!drop_checks() && type_of(m) == DROP)) && gives_check(m))
        return false;
-@@ -1780,11 +1784,29 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
+@@ -1002,7 +1006,7 @@ bool Position::legal(Move m) const {
+       if (type_of(m) == EN_PASSANT)
+           occupied &= ~square_bb(kto - pawn_push(us));
+       if (capture(m) && blast_on_capture())
+-          occupied &= ~((attacks_bb<KING>(kto) & (pieces() ^ pieces(PAWN))) | kto);
++          occupied &= ~((attacks_bb<KING>(kto) & (pieces() ^ pieces(PAWN, IMMOBILE_PIECE))) | kto);
+       Bitboard pseudoRoyals = st->pseudoRoyals & pieces(sideToMove);
+       Bitboard pseudoRoyalsTheirs = st->pseudoRoyals & pieces(~sideToMove);
+       if (is_ok(from) && (pseudoRoyals & from))
+@@ -1717,7 +1721,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
+   {
+       std::memset(st->unpromotedBycatch, 0, sizeof(st->unpromotedBycatch));
+       st->demotedBycatch = st->promotedBycatch = 0;
+-      Bitboard blast = (attacks_bb<KING>(to) & (pieces() ^ pieces(PAWN))) | to;
++      Bitboard blast = (attacks_bb<KING>(to) & (pieces() ^ pieces(PAWN, IMMOBILE_PIECE))) | to; // Ply: snails survive
+       while (blast)
+       {
+           Square bsq = pop_lsb(blast);
+@@ -1780,11 +1784,30 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
        }
    }
  
 +  // Ply: the snails crawl after every third move by Black
 +  st->crawled = false;
 +  st->caught = 0;
-+  if (var->snails)
++  if (snails())
 +  {
 +      st->pliesFromNull = 0; // no repetitions: the snails have always moved on
-+      if (us == BLACK && gamePly % 6 == 0)
++      if (us == BLACK && gamePly % 6 == 0 && pieces(WHITE, KING, COMMONER) && pieces(BLACK, KING, COMMONER))
 +          crawl(k);
 +  }
 +
@@ -112,15 +130,16 @@ index f51e349..0b211e2 100644
 +  // Ply: a crawl can open or block lines
 +  if (st->crawled)
 +  {
-+      st->checkersBB = attackers_to(square<KING>(WHITE), BLACK);
-+      if (attackers_to(square<KING>(BLACK), WHITE))
++      Square wk = lsb(pieces(WHITE, KING, COMMONER)), bk = lsb(pieces(BLACK, KING, COMMONER));
++      st->checkersBB = count<KING>(WHITE) ? attackers_to(wk, BLACK) : Bitboard(0);
++      if (attackers_to(bk, WHITE) && !(blast_on_capture() && distance(wk, bk) <= 1))
 +          st->caught |= st->caught ? 0 : 1 << BLACK;
 +  }
 +
    sideToMove = ~sideToMove;
  
    if (   counting_rule()
-@@ -1821,6 +1843,88 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
+@@ -1821,6 +1844,88 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
  }
  
  
@@ -139,7 +158,7 @@ index f51e349..0b211e2 100644
 +      if (!pieces(c, IMMOBILE_PIECE))
 +          continue;
 +
-+      Square from = lsb(pieces(c, IMMOBILE_PIECE)), king = square<KING>(~c);
++      Square from = lsb(pieces(c, IMMOBILE_PIECE)), king = lsb(pieces(~c, KING, COMMONER));
 +      Bitboard other = pieces(~c, IMMOBILE_PIECE);
 +      int df = file_of(king) - file_of(from), dr = rank_of(king) - rank_of(from);
 +      Square to = make_square(File(file_of(from) + (df > 0) - (df < 0)), Rank(rank_of(from) + (dr > 0) - (dr < 0)));
@@ -166,7 +185,7 @@ index f51e349..0b211e2 100644
 +          continue;
 +
 +      Piece victim = piece_on(to);
-+      if (victim && type_of(victim) == KING)
++      if (victim && (type_of(victim) == KING || type_of(victim) == COMMONER))
 +      {
 +          st->caught |= 1 << color_of(victim);
 +          continue;
@@ -209,7 +228,7 @@ index f51e349..0b211e2 100644
  /// Position::undo_move() unmakes a move. When it returns, the position should
  /// be restored to exactly the same state as before the move was made.
  
-@@ -1828,6 +1932,16 @@ void Position::undo_move(Move m) {
+@@ -1828,6 +1933,16 @@ void Position::undo_move(Move m) {
  
    assert(is_ok(m));
  
@@ -226,7 +245,16 @@ index f51e349..0b211e2 100644
    sideToMove = ~sideToMove;
  
    Color us = sideToMove;
-@@ -2385,6 +2499,14 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
+@@ -2081,7 +2196,7 @@ Value Position::blast_see(Move m) const {
+   Square to = to_sq(m);
+   Color us = color_of(moved_piece(m));
+   Bitboard fromto = type_of(m) == DROP ? square_bb(to) : from | to;
+-  Bitboard blast = ((attacks_bb<KING>(to) & ~pieces(PAWN)) | fromto) & pieces();
++  Bitboard blast = ((attacks_bb<KING>(to) & ~pieces(PAWN, IMMOBILE_PIECE)) | fromto) & pieces();
+ 
+   Value result = VALUE_ZERO;
+ 
+@@ -2385,6 +2500,14 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
  
  bool Position::is_immediate_game_end(Value& result, int ply) const {
  
@@ -242,7 +270,7 @@ index f51e349..0b211e2 100644
    // Extinction does not apply for pseudo-royal pieces, because they can not be captured
    if (extinction_value() != VALUE_NONE && (!var->extinctionPseudoRoyal || blast_on_capture()))
 diff --git a/src/position.h b/src/position.h
-index b09171d..bf9e45b 100644
+index b09171d..89a75e0 100644
 --- a/src/position.h
 +++ b/src/position.h
 @@ -78,6 +78,11 @@ struct StateInfo {
@@ -261,7 +289,7 @@ index b09171d..bf9e45b 100644
    Value material_counting_result() const;
    bool is_draw(int ply) const;
    bool has_game_cycle(int ply) const;
-+  bool snails() const { return var->snails; }
++  bool snails() const { return var->snails && pieces(IMMOBILE_PIECE); }
    bool has_repeated() const;
    int counting_limit() const;
    int counting_ply(int countStarted) const;
@@ -278,7 +306,7 @@ index b09171d..bf9e45b 100644
  
  inline Key Position::key() const {
 +  // Ply: how soon the snails crawl is part of the position
-+  if (var->snails)
++  if (snails())
 +      return st->key ^ make_key(1000 + (gamePly / 2) % 3);
    return st->rule50 < 14 ? st->key
                           : st->key ^ make_key((st->rule50 - 14) / 8);
@@ -453,7 +481,7 @@ index 8618bb8..d7efcc1 100644
    o["EvalFile"]              << Option(EvalFileDefaultName, on_eval_file);
  #else
 diff --git a/src/variant.cpp b/src/variant.cpp
-index ccec15d..0c019fd 100644
+index ccec15d..800ed98 100644
 --- a/src/variant.cpp
 +++ b/src/variant.cpp
 @@ -207,6 +207,43 @@ namespace {
@@ -500,13 +528,41 @@ index ccec15d..0c019fd 100644
      // Grasshopper chess
      // https://en.wikipedia.org/wiki/Grasshopper_chess
      Variant* grasshopper_variant() {
-@@ -1367,6 +1404,10 @@ namespace {
+@@ -396,6 +433,25 @@ namespace {
+         v->extinctionPseudoRoyal = true;
+         return v;
+     }
++    // Ply: the playground, where any mix of pieces can be set up
++    static void add_playground_pieces(Variant* v) {
++        v->add_piece(CUSTOM_PIECES, 'f', "mU");
++        v->add_piece(PieceType(CUSTOM_PIECES + 1), 'w', "NC");
++        v->add_piece(IMMOBILE_PIECE, 'l');
++        v->snails = true;
++        v->promotionPieceTypes = {QUEEN, ROOK, BISHOP, KNIGHT, CUSTOM_PIECES, PieceType(CUSTOM_PIECES + 1)};
++    }
++    Variant* custom_variant() {
++        Variant* v = chess_variant_base()->init();
++        add_playground_pieces(v);
++        return v;
++    }
++    Variant* customatomic_variant() {
++        Variant* v = nocheckatomic_variant()->init();
++        v->extinctionPseudoRoyal = true;
++        add_playground_pieces(v);
++        return v;
++    }
+     // Three-check chess
+     // Check the king three times to win
+     // https://lichess.org/variant/threeCheck
+@@ -1367,6 +1423,12 @@ namespace {
  void VariantMap::init() {
      // Add to UCI_Variant option
      add("chess", chess_variant());
 +    add("frogs", frogs_variant());
 +    add("snail", snail_variant());
 +    add("wildebeest", wildebeest_variant());
++    add("custom", custom_variant());
++    add("customatomic", customatomic_variant());
 +    add("fog", fog_variant());
      add("normal", chess_variant());
      add("fischerandom", chess960_variant());

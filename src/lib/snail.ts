@@ -29,9 +29,10 @@ export function refuges(p: Position, me: Color): number[] {
   const both = snails(p);
   const hunter = both.find((s) => s.color !== me);
   const friend = both.find((s) => s.color === me);
+  const friendNext = friend ? friend.next : -1;
   const king = kingOf(p, me);
   if (king < 0) return [0];
-  if (!hunter || !friend) return Array(HORIZON).fill(64);
+  if (!hunter) return Array(HORIZON).fill(64);
   const board = p.board.map((x, s) => (s === king ? null : x));
   const open = board.map((x, s) => (!x || (x.color !== me && x.type !== 'l')) && !attacked(board, s, other(me)));
   /** Squares the king can be on, and for each where the hunter then is. */
@@ -48,8 +49,8 @@ export function refuges(p: Position, me: Color): number[] {
           edge = edge.flatMap((s) => NEIGHBOURS[s]).filter((d) => open[d] && d !== at && !reach.has(d) && reach.add(d));
         }
         for (const end of reach) {
-          const to = snailStep(at, end, friend.next);
-          if (to === end || (crawl === 0 && friend.next === end)) continue;
+          const to = snailStep(at, end, friendNext);
+          if (to === end || (crawl === 0 && friendNext === end)) continue;
           next.set(end, (next.get(end) ?? new Set()).add(to));
         }
       }

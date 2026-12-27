@@ -199,21 +199,14 @@
   background-color: rgba(84, 128, 236, 0.5);
 }
 
-/* Frogs variant: frogs sit on the board as knights, with their own picture in every piece set. */
-.board.board-frogs .cg-wrap piece.knight.white {
-  background-image: url('/pieces/frog/wF.svg') !important;
-}
-.board.board-frogs .cg-wrap piece.knight.black {
-  background-image: url('/pieces/frog/bF.svg') !important;
-}
-
-/* Wildebeest variant: the same trick. */
-.board.board-wildebeests .cg-wrap piece.knight.white {
-  background-image: url('/pieces/wildebeest/wW.svg') !important;
-}
-.board.board-wildebeests .cg-wrap piece.knight.black {
-  background-image: url('/pieces/wildebeest/bW.svg') !important;
-}
+/* Variant pieces look the same in every piece set. (Snails sit on top of the board, except in the editor.) */
+.cg-wrap piece.frog.white { background-image: url('/pieces/frog/wF.svg'); }
+.cg-wrap piece.frog.black { background-image: url('/pieces/frog/bF.svg'); }
+.cg-wrap piece.wildebeest.white { background-image: url('/pieces/wildebeest/wW.svg'); }
+.cg-wrap piece.wildebeest.black { background-image: url('/pieces/wildebeest/bW.svg'); }
+.cg-wrap piece.snail.white { background-image: url('/pieces/snail/wL.svg'); }
+.cg-wrap piece.snail.black { background-image: url('/pieces/snail/bL.svg'); }
+.promo-many.cg-wrap { grid-template-columns: repeat(3, 1fr); width: min(76%, 320px); }
 
 /* Russian Roulette: the bang on the square where a piece blew up. */
 .board-boom {
