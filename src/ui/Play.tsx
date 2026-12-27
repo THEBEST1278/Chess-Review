@@ -167,12 +167,18 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   }, [moves]);
   const result = resigned ? resignation(you) : view.result;
   const last = plies[plies.length - 1];
+  // After a game in the fog, step through it with the fog lifted (0 = the start).
+  const canReplay = !!variant?.fog && !!result && plies.length > 0;
+  const [replayAt, setReplayAt] = useState(Infinity);
+  const at = Math.min(replayAt, plies.length);
+  const goTo = (n: number) => setReplayAt(Math.max(0, Math.min(plies.length, n)));
+  const replayed = canReplay ? plies[at - 1] : undefined;
   // Your side of the fog; it lifts when the game is over.
   const fogged = useMemo(() => (variant?.fog && variantGame && !result ? foggedView(variantGame.position, you) : null), [view, !!result]);
   const hidden = fogged && [...fogged.hidden].map(squareName);
   const shownPlies = useMemo(() => (fogged ? plies.map((p) => ({ ...p, san: foggedSan(p, you, variant!) })) : plies), [fogged, plies]);
   // Where Stockfish took a piece is no secret, even in the fog.
-  const lastMove = last && [last.from, last.to].filter((s) => !hidden?.includes(s) || (s === last.to && !!last.captured));
+  const lastMove = canReplay ? replayed && [replayed.from, replayed.to] : last && [last.from, last.to].filter((s) => !hidden?.includes(s) || (s === last.to && !!last.captured));
 
   useEffect(() => {
     save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned } satisfies SavedGame);
@@ -230,6 +236,18 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  useEffect(() => {
+    if (!canReplay) return;
+    const targets: Record<string, number> = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: plies.length };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target) || !(e.key in targets)) return;
+      e.preventDefault();
+      goTo(targets[e.key]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canReplay, at]);
 
   const yourMoveIndexes = moves.map((_, i) => i).filter((i) => (i % 2 === 0 ? 'w' : 'b') === you);
   const canTakeBack = !resigned && yourMoveIndexes.length > 0;
@@ -316,13 +334,13 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         <div class="board-row">
           <Board
             // Until the bang it is never your turn, so premoves still queue.
-            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fogged ? boardFen(fogged.position) : secretsOut ? secretsOut : fen}
+            fen={landed ? boardFen({ ...landed, turn: you === 'w' ? 'b' : 'w' }) : fogged ? boardFen(fogged.position) : secretsOut ? secretsOut : canReplay ? (replayed?.fenAfter ?? variant!.startFen) : fen}
             orientation={orientation}
             lastMove={lastMove}
             fog={hidden ?? undefined}
             arrows={[]}
             inCheck={!landed && !!last && /[+#]$/.test(last.san)}
-            plyKey={moves.length}
+            plyKey={canReplay ? at : moves.length}
             frogs={variant?.knight === 'f'}
             explosion={!landed && variantGame?.landed ? last?.to : undefined}
             movable={{
@@ -344,6 +362,25 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
           />
         </div>
         {userAtBottom ? youBar : opponent}
+        {canReplay && (
+          <nav class="controls" aria-label="Replay">
+            <button class="btn icon" onClick={() => goTo(0)} disabled={at === 0} title="Start (Home)" aria-label="Start of the game">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-8 7 8 7z" /></svg>
+            </button>
+            <button class="btn icon" onClick={() => goTo(at - 1)} disabled={at === 0} title="Previous (←)" aria-label="Previous move">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-8 7 8 7z" /></svg>
+            </button>
+            <span class="controls-pos">
+              {at} / {plies.length}
+            </span>
+            <button class="btn icon" onClick={() => goTo(at + 1)} disabled={at === plies.length} title="Next (→)" aria-label="Next move">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l8 7-8 7z" /></svg>
+            </button>
+            <button class="btn icon" onClick={() => goTo(plies.length)} disabled={at === plies.length} title="End (End)" aria-label="End of the game">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l8 7-8 7z" /></svg>
+            </button>
+          </nav>
+        )}
       </section>
 
       <section class="side">
@@ -366,11 +403,22 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
                     Review this game
                   </button>
                 )}
-                <button class={`btn ${variant ? 'btn-primary' : ''}`} onClick={onNewGame}>
+                {canReplay && (
+                  <button
+                    class="btn btn-primary"
+                    onClick={() => {
+                      goTo(0);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  >
+                    Replay without fog
+                  </button>
+                )}
+                <button class={`btn ${variant && !canReplay ? 'btn-primary' : ''}`} onClick={onNewGame}>
                   New game
                 </button>
               </div>
-              {variant && <span class="muted">Game review only covers normal chess.</span>}
+              {variant && !canReplay && <span class="muted">Game review only covers normal chess.</span>}
             </>
           ) : (
             <>
@@ -384,7 +432,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         </div>
 
         <div class="card moves-card">
-          <MoveList plies={shownPlies} moves={[]} current={plies.length} onSelect={() => undefined} badges={false} />
+          <MoveList plies={shownPlies} moves={[]} current={canReplay ? at : plies.length} onSelect={(n) => canReplay && goTo(n)} badges={false} />
           {!plies.length && <p class="muted play-empty">{you === 'w' ? 'You move first. Good luck!' : 'Stockfish moves first…'}</p>}
         </div>
 

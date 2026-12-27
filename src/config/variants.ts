@@ -74,7 +74,7 @@ export const FOG_OF_WAR: Variant = {
     'You can move into danger without knowing, and castling out of or through an attack is allowed.',
     'If a pawn can’t move forward, something in the fog is blocking it.',
     'Stockfish plays in the same fog: it only knows what its own pieces have seen, and guesses the rest.',
-    'No take-backs.',
+    'No take-backs. After the game you can replay it without the fog.',
   ],
   startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
   icon: 'fog/icon',
