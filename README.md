@@ -71,7 +71,7 @@ only the 1.8 MB "lite" network.
 - **Premoves.** While Stockfish is thinking you can queue your next move (shown in blue).
   It plays the moment Stockfish answers if it is still legal, and is dropped otherwise.
   Click an empty square to cancel; premoved promotions become queens. Toggle in board settings.
-- **Play Stockfish.** The "Play Stockfish" tab starts a game as White, Black, or a
+- **Play Stockfish.** Play → Stockfish starts a game as White, Black, or a
   random color at levels 1–8. Take-backs are allowed, and the game survives a page
   refresh. When it ends, "Review this game" opens the full review.
 
@@ -128,7 +128,7 @@ src/lib/        winprob, accuracy, material (sacrifice search), classify, review
 src/engine/     uci.ts (UCI parser), engine.ts (worker wrapper), pool.ts (worker pool),
                 interactive.ts (dedicated worker for practice and play)
 src/ui/         Preact components: App, Home, Review, Board (chessground), EvalBar,
-                EvalGraph, MoveList, Badge, ExplorePanel, Play, PlaySetup,
+                EvalGraph, MoveList, Badge, ExplorePanel, Play, PlayHub, PlaySetup, Friend,
                 useAnalysis, useExplore
 tests/          Vitest suites (classification, accuracy, mate edge cases, UCI, API, cache)
 ```
