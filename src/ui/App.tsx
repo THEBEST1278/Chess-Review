@@ -17,6 +17,7 @@ import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame }
 import { Online } from './Online';
 import type { PlayMode } from './PlayHub';
 import { Review, type GameSource } from './Review';
+import { savedSession, saveSession, Train, type TrainSession } from './train/Train';
 
 /** The saved game against the engine, if it is still in progress. */
 function unfinishedGame(key: string): SavedGame | null {
@@ -65,12 +66,13 @@ function sourceFromPgn(pgn: string, rememberedUsers: string[]): GameSource {
 export function App() {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [filters, setFilters] = useState<Filters>({ time: 'all', result: 'all' });
-  const [tab, setTab] = useState<HomeTab>(() => (isLoginReturn() || /^#(play|friend|variant|playground|online)$/.test(location.hash) ? 'play' : 'games'));
+  const [tab, setTab] = useState<HomeTab>(() => (isLoginReturn() || /^#(play|friend|variant|playground|online)$/.test(location.hash) ? 'play' : location.hash === '#train' ? 'train' : 'games'));
   const [playMode, setPlayMode] = useState<PlayMode>(() => (isLoginReturn() || location.hash === '#online' ? 'online' : location.hash === '#friend' ? 'friend' : /^#(variant|playground)$/.test(location.hash) ? 'variants' : 'stockfish'));
   const [source, setSource] = useState<GameSource | null>(null);
   const [play, setPlay] = useState<SavedGame | null>(gameForHash);
   const [friend, setFriend] = useState<FriendGame | null>(() => (location.hash === '#friend' ? unfinishedFriendGame() : location.hash === '#playground' ? unfinishedFriendGame(true) : null));
   const [online, setOnline] = useState<string | null>(() => (location.hash === '#online' && lichessUser() ? liveGameId() : null));
+  const [train, setTrain] = useState<TrainSession | null>(() => (location.hash === '#train' ? savedSession() : null));
   const live = useLiveGame();
   const [preset, setPreset] = useState<AnalysisPreset>(() => {
     const p = load<string>('preset', 'standard');
@@ -103,9 +105,10 @@ export function App() {
       if (!/^#(play|variant)$/.test(location.hash)) setPlay(null);
       if (!/^#(friend|playground)$/.test(location.hash)) setFriend(null);
       if (location.hash !== '#online') setOnline(null);
+      if (location.hash !== '#train') setTrain(null);
     };
     window.addEventListener('popstate', onPop);
-    const stale = location.hash === '#review' || (/^#(play|variant)$/.test(location.hash) && !play) || (/^#(friend|playground)$/.test(location.hash) && !friend) || (location.hash === '#online' && !online);
+    const stale = location.hash === '#review' || (/^#(play|variant)$/.test(location.hash) && !play) || (/^#(friend|playground)$/.test(location.hash) && !friend) || (location.hash === '#online' && !online) || (location.hash === '#train' && !train);
     if (stale) history.replaceState(null, '', location.pathname + location.search);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -170,9 +173,10 @@ export function App() {
   // No engine while a live game is on (it may have been started in another tab).
   const locked = !!live && !online;
   useEffect(() => {
-    if (!locked || (!source && !play)) return;
+    if (!locked || (!source && !play && !train)) return;
     setSource(null);
     setPlay(null);
+    setTrain(null);
     history.replaceState(null, '', location.pathname + location.search);
   }, [locked]);
   const refused = () => {
@@ -197,12 +201,13 @@ export function App() {
   };
 
   const back = () => {
-    if (/^#(review|play|friend|variant|playground|online)$/.test(location.hash)) history.back();
+    if (/^#(review|play|friend|variant|playground|online|train)$/.test(location.hash)) history.back();
     else {
       setSource(null);
       setPlay(null);
       setFriend(null);
       setOnline(null);
+      setTrain(null);
     }
   };
 
@@ -212,6 +217,15 @@ export function App() {
     setTab('play'); // so Back from the game (or its review) lands on the Play tab
     setPlay(g);
     history.pushState(null, '', g.variant ? '#variant' : '#play');
+    window.scrollTo(0, 0);
+  };
+
+  const startTrain = (s: TrainSession) => {
+    if (refused()) return;
+    saveSession(s);
+    setTab('train');
+    if (!train) history.pushState(null, '', '#train');
+    setTrain(s);
     window.scrollTo(0, 0);
   };
 
@@ -234,9 +248,9 @@ export function App() {
   };
 
   return (
-    <div class={`app ${source || play || friend || online ? 'app-game' : ''}`}>
+    <div class={`app ${source || play || friend || online || train ? 'app-game' : ''}`}>
       <header class="topbar">
-        <button class="brand" onClick={() => (source || play || friend || online) && back()} aria-label="Ply home">
+        <button class="brand" onClick={() => (source || play || friend || online || train) && back()} aria-label="Ply home">
           <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
             <rect x="2" y="2" width="28" height="28" rx="8" class="brand-tile" />
             <path d="M9 22.5h14M11 22.5l1.6-7.5h6.8l1.6 7.5M12.4 15c-1.4-1-2-2.4-2-3.7 0-2.6 2.5-4.3 5.6-4.3s5.6 1.7 5.6 4.3c0 1.3-.6 2.7-2 3.7" class="brand-mark" />
@@ -254,7 +268,7 @@ export function App() {
         {locked && (
           <div class="notice live-notice" role="status">
             <span>
-              <strong>Your Lichess game is still going.</strong> Stockfish and reviews are off until it ends, to keep things fair.
+              <strong>Your Lichess game is still going.</strong> Stockfish, reviews and training are off until it ends, to keep things fair.
             </span>
             <button class="btn btn-primary" onClick={() => (lichessUser() ? openOnline(live) : clearLive(live))}>
               {lichessUser() ? 'Back to the game' : 'Dismiss'}
@@ -298,6 +312,8 @@ export function App() {
               back();
             }}
           />
+        ) : train ? (
+          <Train session={train} flavor={flavor} onSession={startTrain} onExit={back} />
         ) : friend ? (
           <Friend key={friend.startedAt} initial={friend} onReview={reviewPlayed} onNewGame={back} />
         ) : (
@@ -313,6 +329,7 @@ export function App() {
             onOpenPgn={(pgn) => open(sourceFromPgn(pgn, Object.values(SITES).map((x) => load<string>(x.userKey, ''))))}
             tab={tab}
             onTab={setTab}
+            onTrain={startTrain}
             playHub={{
               mode: playMode,
               onMode: setPlayMode,
@@ -358,7 +375,7 @@ export function App() {
 
       <footer class="footer muted">
         Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> and <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">Fairy-Stockfish</a> (GPL-3.0) · Openings:{' '}
-        <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Games: Chess.com and Lichess public APIs
+        <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Puzzles: <a href="https://database.lichess.org/#puzzles">Lichess</a> (CC0) · Games: Chess.com and Lichess public APIs
       </footer>
     </div>
   );

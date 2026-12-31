@@ -3,7 +3,7 @@
 Type a Chess.com or Lichess username, pick a game, and get a move-by-move Stockfish review with
 Chess.com-style classifications, Lichess-method accuracy, an eval graph, and arrows.
 You can also try your own moves from any position in a review, or play Stockfish at
-one of eight levels and then review that game.
+one of eight levels and then review that game, or train with puzzles, openings and endgames.
 No accounts needed, no backend, no database, no analytics. The only network calls go to
 `api.chess.com` and `lichess.org` (enforced with a Content-Security-Policy in `index.html`).
 
@@ -175,6 +175,20 @@ API has no rematch call, so a rematch is sent as a challenge with the same clock
 
 Engine help during a live game is cheating, so Stockfish games and reviews are locked in every
 Ply tab until it ends (`src/ui/liveGame.ts`).
+
+## Training
+
+The **Train** tab has three kinds of practice. Progress stays in this browser.
+
+- **Puzzles**: 5,206 of them, bundled from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0) by
+  `scripts/build-puzzles.mjs`: for each theme an even spread of ratings, popular ones only. Your rating
+  picks the next puzzle; only the first try counts, and any checkmate is accepted.
+- **Openings**: lines in `src/config/openings.ts`, or your own. Follow the arrows once, then play from
+  memory. A clean run brings the line back after 1, 3, 7, 16, 35 and 90 days (`src/lib/drill.ts`).
+- **Endgames**: positions in `src/config/endgames.ts` against full-strength Stockfish, which points out
+  the move that gives away the win or the draw.
+
+Training is locked while an online game is on, like the engine.
 
 ## Keyboard
 

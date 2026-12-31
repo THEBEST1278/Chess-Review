@@ -12,8 +12,10 @@ import { parseGame, PgnError } from '../lib/pgn';
 import { SITES, type More, type Site, type SiteId } from '../lib/sites';
 import { load } from '../lib/storage';
 import { PlayHub, type PlayHubProps } from './PlayHub';
+import type { TrainSession } from './train/Train';
+import { TrainHub } from './train/TrainHub';
 
-export type HomeTab = 'games' | 'pgn' | 'play';
+export type HomeTab = 'games' | 'pgn' | 'play' | 'train';
 
 export interface ListState {
   username: string;
@@ -46,6 +48,7 @@ interface Props {
   tab: HomeTab;
   onTab: (t: HomeTab) => void;
   playHub: PlayHubProps;
+  onTrain: (s: TrainSession) => void;
 }
 
 const TIME_LABELS: Record<TimeClass, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', daily: 'Daily' };
@@ -152,6 +155,9 @@ export function Home(props: Props) {
           <button role="tab" aria-selected={tab === 'play'} class={tab === 'play' ? 'on' : ''} onClick={() => onTab('play')}>
             Play
           </button>
+          <button role="tab" aria-selected={tab === 'train'} class={tab === 'train' ? 'on' : ''} onClick={() => onTab('train')}>
+            Train
+          </button>
         </div>
 
         {tab === 'games' && (
@@ -201,6 +207,8 @@ export function Home(props: Props) {
           </form>
         ) : tab === 'play' ? (
           <PlayHub {...props.playHub} />
+        ) : tab === 'train' ? (
+          <TrainHub onStart={props.onTrain} />
         ) : (
           <div class="pgn-box">
             <textarea

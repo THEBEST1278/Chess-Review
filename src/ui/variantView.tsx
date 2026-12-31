@@ -13,7 +13,7 @@ export const START = new Chess().fen();
 export function pliesOf(chess: Chess): Ply[] {
   return chess.history({ verbose: true }).map((m, i) => ({
     index: i,
-    moveNumber: Math.floor(i / 2) + 1,
+    moveNumber: Number(m.before.split(' ')[5]),
     color: m.color,
     san: m.san,
     uci: m.from + m.to + (m.promotion ?? ''),
