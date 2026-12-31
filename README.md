@@ -199,7 +199,9 @@ Training is locked while an online game is on, like the engine.
 
 - **Stats** adds up the games you review: accuracy over time, results by opening, and mistakes per 100 moves in
   the opening, middlegame and endgame (`src/lib/stats.ts`). Kept in this browser, up to 500 games.
-- **Sounds** are made with Web Audio (`src/ui/sounds.ts`), so there are no audio files. The speaker button mutes them.
+- **Sounds** (`src/ui/sounds.ts`): the pieces are wood recordings in `public/sounds`, from Kenney's
+  [Impact Sounds](https://kenney.nl/assets/impact-sounds) (CC0), brightened and trimmed; the rest is made with Web
+  Audio. The speaker button mutes them.
 
 ## Keyboard
 

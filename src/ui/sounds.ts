@@ -1,4 +1,7 @@
-/** Every sound is made on the spot with Web Audio: nothing to download, nothing to license. */
+/**
+ * Pieces are recordings of wood on wood (public/sounds, from Kenney's CC0 "Impact Sounds", brightened
+ * and trimmed). The rest is made on the spot with Web Audio.
+ */
 import type { BoardSound } from '../lib/boardSound';
 import { getBoardPrefs } from './boardPrefs';
 
@@ -11,6 +14,7 @@ let noise: AudioBuffer | null = null;
 /** Browsers only allow sound after a tap or key press. */
 function wake() {
   try {
+    if (!recordings.size && ctx) unpack();
     if (!ctx) {
       ctx = new AudioContext();
       const volume = ctx.createGain();
@@ -23,6 +27,7 @@ function wake() {
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      unpack();
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => undefined);
   } catch {
@@ -30,6 +35,7 @@ function wake() {
   }
 }
 export function initSounds(): void {
+  if (getBoardPrefs().sounds) fetchRecordings();
   for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, wake, { capture: true, passive: true });
 }
 
@@ -64,32 +70,66 @@ function hiss(at: number, pitch: number, length: number, loud: number, type: Biq
   source.stop(at + length + 0.02);
 }
 
-/** A wooden piece put down on a wooden board. */
-function knock(at: number, loud = 1, pitch = 1) {
-  hiss(at, 1900 * pitch, 0.045, 0.9 * loud);
-  tone(at, 260 * pitch, 130 * pitch, 0.09, 0.55 * loud);
-  tone(at, 720 * pitch, 520 * pitch, 0.04, 0.16 * loud, 'triangle');
+const TAPS = ['tap1', 'tap2', 'tap3', 'tap4'] as const;
+type Recording = (typeof TAPS)[number] | 'ring' | 'thud';
+const recordings = new Map<Recording, AudioBuffer>();
+let files: Promise<[Recording, ArrayBuffer][]> | null = null;
+
+/** Fetched ahead of time, and unpacked once the browser allows sound. */
+function fetchRecordings() {
+  const get = async (name: Recording): Promise<[Recording, ArrayBuffer]> => {
+    const res = await fetch(new URL(`sounds/${name}.wav`, document.baseURI));
+    if (!res.ok) throw new Error(`No ${name}.wav`);
+    return [name, await res.arrayBuffer()];
+  };
+  files = Promise.all(([...TAPS, 'ring', 'thud'] as const).map(get));
+  files.catch(() => (files = null)); // tried again at the next tap
+}
+function unpack() {
+  if (!files) fetchRecordings();
+  const here = ctx!;
+  files!
+    .then((all) => Promise.all(all.map(async ([name, data]) => recordings.set(name, await here.decodeAudioData(data.slice(0))))))
+    .catch(() => undefined);
+}
+
+function recorded(name: Recording, at: number, loud = 1, speed = 1) {
+  const buffer = recordings.get(name);
+  if (!buffer) return;
+  const source = ctx!.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = speed;
+  const gain = ctx!.createGain();
+  gain.gain.value = loud;
+  source.connect(gain).connect(out!);
+  source.start(at);
+}
+
+let lastTap = 0;
+/** A piece put down on the board: never the same recording twice in a row, and never quite the same. */
+function tap(at: number, loud = 1, speed = 1) {
+  lastTap = (lastTap + 1 + Math.floor(Math.random() * (TAPS.length - 1))) % TAPS.length;
+  recorded(TAPS[lastTap], at, loud * (0.92 + Math.random() * 0.12), speed * (0.97 + Math.random() * 0.06));
 }
 
 const SOUNDS: Record<Sound, (at: number) => void> = {
-  move: (at) => knock(at),
+  move: (at) => tap(at, 0.8),
   capture: (at) => {
-    knock(at, 1.1, 1.35);
-    knock(at + 0.055, 1.2, 0.85);
+    tap(at, 0.9, 1.2);
+    tap(at + 0.045, 1.05, 0.88);
   },
   check: (at) => {
-    knock(at);
-    tone(at + 0.03, 784, 780, 0.2, 0.2, 'triangle');
-    tone(at + 0.11, 1047, 1040, 0.28, 0.2, 'triangle');
+    tap(at, 0.85);
+    recorded('ring', at + 0.07, 0.9, 1.15);
   },
   mate: (at) => {
-    knock(at, 1.2);
+    tap(at, 1.05);
     for (const [i, f] of [392, 466, 587].entries()) tone(at + 0.04 + i * 0.07, f, f, 0.6, 0.15, 'triangle');
   },
   thud: (at) => {
-    tone(at, 130, 42, 0.38, 1);
-    hiss(at, 420, 0.16, 0.9, 'lowpass');
-    knock(at + 0.13, 0.35, 0.8);
+    recorded('thud', at, 1.2);
+    tap(at, 0.5, 0.75);
+    tap(at + 0.13, 0.3, 0.85);
   },
   boom: (at) => {
     tone(at, 110, 30, 0.6, 1);
