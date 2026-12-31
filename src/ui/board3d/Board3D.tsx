@@ -2,7 +2,7 @@
 import type { Key } from '@lichess-org/chessground/types';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Badge } from '../Badge';
-import { piecesOf, premoveDests, PROMOTIONS, type BoardProps } from '../Board';
+import { kingSquare, piecesOf, premoveDests, PROMOTIONS, type BoardProps } from '../Board';
 import { ANIMATION_MS, boardColors, useBoardPrefs } from '../boardPrefs';
 import { PromotionPicker } from '../PromotionPicker';
 import { CLASS_COLORS } from '../theme';
@@ -12,7 +12,7 @@ import { BoardScene, type Mark, type Piece3D } from './scene';
 const METEOR_FALL_MS = 700;
 
 export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void }) {
-  const { fen, orientation, lastMove, classification, arrows, inCheck, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails } = props;
+  const { fen, orientation, lastMove, classification, arrows, inCheck, mate, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails } = props;
   const prefs = useBoardPrefs();
   const el = useRef<HTMLDivElement>(null);
   const badge = useRef<HTMLDivElement>(null);
@@ -103,7 +103,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
 
   // Every render: the scene itself works out what changed, and redrawing is cheap.
   const sceneKey = [
-    prefs.skin3d, fen, orientation, lastMove?.join(), classification, inCheck, plyKey, selected, premove?.join(), pending?.to, dests.join(), inFog, light, dark, prefs.coordinates, prefs.highlightLastMove, prefs.animation,
+    prefs.skin3d, fen, orientation, lastMove?.join(), classification, inCheck, mate, plyKey, selected, premove?.join(), pending?.to, dests.join(), inFog, light, dark, prefs.coordinates, prefs.highlightLastMove, prefs.animation,
     shownArrows.map((a) => a.from + a.to + a.classification).join(), snails?.map((s) => s.color + s.square + s.next).join(),
   ].join('|');
   useEffect(() => {
@@ -129,6 +129,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
       arrows: shownArrows.map((a) => ({ from: a.from, to: a.to, color: CLASS_COLORS[a.classification] })),
       rings: (snails ?? []).flatMap((s) => (s.next && s.next !== s.square ? [s.next] : [])),
       fog: fog ?? [],
+      mated: mate ? kingSquare(pieces, turn) : null,
       light,
       dark,
       coordinates: prefs.coordinates,

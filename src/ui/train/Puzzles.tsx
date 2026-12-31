@@ -170,6 +170,7 @@ function OnePuzzle({ puzzle, theme, onNext, onExit }: { puzzle: Puzzle; theme: s
             classification={attempt ? 'mistake' : shown && shown.color === you && phase !== 'showing' && !(done && failed) ? 'best' : undefined}
             arrows={[]}
             inCheck={!!shown && /[+#]$/.test(shown.san)}
+            mate={!!shown && shown.san.endsWith('#')}
             plyKey={attempt ? `x${wrong}` : done ? at : line.length}
             movable={{ color: moving ? (you === 'w' ? 'white' : 'black') : undefined, dests: moving ? legalDests(fen) : new Map(), isPromotion: (a, b) => isPromotion(fen, a, b), onMove }}
           />

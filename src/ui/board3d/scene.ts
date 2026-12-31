@@ -1,11 +1,12 @@
 /** A chess board in 3D: draws what it is told and reports taps and drags. Knows nothing about rules. */
 import {
   AmbientLight, BackSide, BoxGeometry, CanvasTexture, Color, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, MeshToonMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  MeshStandardMaterial, MeshToonMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, RingGeometry, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
   type Material, type Texture,
 } from 'three';
 import { tapedFrame, toonBands } from './atomic';
 import { dotShape, pieceShape, ringShape, type Skin } from './pieces';
+import { LANDS, lean, pose, TOPPLE_MS } from './topple';
 import { eye, fit, FOV, HOME, TARGET, type Fit, type View } from './view';
 
 type Side = 'white' | 'black';
@@ -30,6 +31,8 @@ export interface SceneState {
   /** Rings showing where snails go next. */
   rings: string[];
   fog: string[];
+  /** Square of a checkmated king: it falls over. */
+  mated: string | null;
   light: string;
   dark: string;
   coordinates: boolean;
@@ -59,6 +62,8 @@ interface Motion {
   /** Called with 0..1; the last call is always 1. */
   step: (t: number) => void;
   start: number;
+  /** Eased unless this is set. */
+  steady?: boolean;
 }
 
 export class BoardScene {
@@ -70,6 +75,7 @@ export class BoardScene {
   private turned = 0; // the camera's angle for the side at the bottom
   private shown = new Map<string, Shown>();
   private leaving = new Set<Group>();
+  private fallen: Group | null = null;
   private motions: Motion[] = [];
   private marks = new Group();
   private effects = new Group();
@@ -166,6 +172,7 @@ export class BoardScene {
     if (!before) this.lights.rotation.y = this.view.angle = this.turned = state.orientation === 'white' ? 0 : Math.PI;
     else if (before.orientation !== state.orientation) this.turn(state);
     this.place(state, !before);
+    this.topple(state, !before);
     this.mark(state);
     this.spread(state.fog);
     this.wake();
@@ -260,11 +267,14 @@ export class BoardScene {
     const { body, detail, outline } = pieceShape(p.role, this.skin);
     const [skin, contrast, ink] = this.skins[p.color];
     const group = new Group();
+    // Leans on its own, inside the group that moves around the board.
+    const figure = new Group();
+    group.add(figure);
     const main = new Mesh(body, skin);
     main.castShadow = main.receiveShadow = true;
-    group.add(main);
-    if (detail) group.add(new Mesh(detail, contrast));
-    if (outline) group.add(new Mesh(outline, ink));
+    figure.add(main);
+    if (detail) figure.add(new Mesh(detail, contrast));
+    if (outline) figure.add(new Mesh(outline, ink));
     group.rotation.y = this.turned;
     this.scene.add(group);
     return group;
@@ -299,6 +309,93 @@ export class BoardScene {
       if (group.position.x !== xOf(key) || group.position.z !== zOf(key) || group.position.y) this.slide(group, key, duration, false);
     }
     if (this.held && ![...this.shown.values()].some((s) => s.group === this.held!.group)) this.held = null;
+  }
+
+  /** A checkmated king falls over and stays down; once it is no longer mated it gets up. */
+  private topple({ mated, duration }: SceneState, instantly: boolean): void {
+    const king = (mated && this.shown.get(mated)) || null;
+    if (this.fallen === (king?.group ?? null)) return;
+    const { height, body } = pieceShape('king', this.skin);
+    if (!body.boundingBox) body.computeBoundingBox();
+    const radius = body.boundingBox!.max.x;
+    const put = (group: Group, amount: number, side: number) => {
+      const { x, y, angle } = pose(amount, height, radius);
+      const figure = group.children[0];
+      figure.position.set(x * side, y, 0);
+      figure.rotation.z = -angle * side;
+      Object.assign(group.userData, { lean: amount, side });
+    };
+    const start = (group: Group) => (group.userData.falls = (group.userData.falls ?? 0) + 1);
+
+    if (this.fallen) {
+      const group = this.fallen;
+      const id = start(group);
+      const { lean: from, side } = group.userData;
+      this.animate(instantly ? 0 : duration, (t) => group.userData.falls === id && put(group, from * (1 - t), side));
+    }
+    this.fallen = king?.group ?? null;
+    if (!king || !mated) return;
+
+    const { group } = king;
+    const id = start(group);
+    // Towards the emptier side, as the player sees it.
+    const right = this.turned ? -1 : 1;
+    const free = (step: number) => {
+      const file = mated.charCodeAt(0) + step * right;
+      return file >= 97 && file <= 104 && !this.shown.has(String.fromCharCode(file) + mated[1]);
+    };
+    const side = free(1) || !free(-1) ? 1 : -1;
+    const still = instantly || !duration || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still) return put(group, 1, side);
+    put(group, 0, side);
+    // The mating move lands first.
+    const total = duration + TOPPLE_MS;
+    let landed = false;
+    this.animate(
+      total,
+      (whole) => {
+        if (group.userData.falls !== id) return;
+        const t = (whole * total - duration) / TOPPLE_MS;
+        put(group, lean(t), side);
+        if (t < LANDS || landed) return;
+        landed = true;
+        this.thud(mated);
+      },
+      true,
+    );
+  }
+
+  /** The shockwave and sparks of a king hitting the board. */
+  private thud(square: string): void {
+    const atomic = this.skin === 'atomic';
+    const group = new Group();
+    group.position.set(xOf(square), 0.03, zOf(square));
+    const glow = (color: string) => new MeshBasicMaterial({ color, transparent: true, depthWrite: false });
+    const waves = [0, 0.18].map((late) => ({ late, mesh: new Mesh(new RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2), glow(atomic ? '#e8ff5a' : '#ff5a4a')) }));
+    const sparks = Array.from({ length: 16 }, (_, i) => {
+      const a = i * 2.4;
+      const reach = 0.7 + (i % 4) * 0.22;
+      const mesh = new Mesh(new IcosahedronGeometry(0.035 + (i % 3) * 0.015), glow(i % 2 ? '#ffd35c' : atomic ? '#8dff3a' : '#ff8a5c'));
+      return { mesh, x: Math.cos(a) * reach, y: 1.6 + (i % 5) * 0.25, z: Math.sin(a) * reach };
+    });
+    group.add(...waves.map((w) => w.mesh), ...sparks.map((s) => s.mesh));
+    this.effects.add(group);
+    this.animate(
+      800,
+      (t) => {
+        for (const { late, mesh } of waves) {
+          const own = Math.max(0, (t - late) / (1 - late));
+          mesh.scale.setScalar(0.3 + 1.9 * (1 - (1 - own) ** 3));
+          mesh.material.opacity = own ? 0.8 * (1 - own) : 0;
+        }
+        for (const { mesh, x, y, z } of sparks) {
+          mesh.position.set(x * t * 1.3, Math.max(0, y * t - 2.2 * t * t), z * t * 1.3);
+          mesh.material.opacity = 1 - t * t;
+        }
+        if (t === 1) this.drop3d(group);
+      },
+      true,
+    );
   }
 
   private slide(group: Group, key: string, duration: number, hop: boolean): void {
@@ -460,10 +557,10 @@ export class BoardScene {
 
   // ---------- drawing, only when something changes ----------
 
-  private animate(ms: number, step: (t: number) => void): void {
+  private animate(ms: number, step: (t: number) => void, steady = false): void {
     if (ms <= 0) return step(1);
     const start = performance.now();
-    this.motions.push({ start, until: start + ms, step });
+    this.motions.push({ start, until: start + ms, step, steady });
     step(0);
     this.wake();
   }
@@ -479,7 +576,7 @@ export class BoardScene {
     this.motions = [];
     for (const m of running) {
       const t = Math.min(1, (now - m.start) / (m.until - m.start));
-      m.step(t < 1 ? ease(t) : 1);
+      m.step(t < 1 && !m.steady ? ease(t) : t);
       if (t < 1) this.motions.push(m);
     }
     const [x, y, z] = eye(this.view, this.fitted.distance);
@@ -508,7 +605,7 @@ export class BoardScene {
 
   private pieceUnder(): string | null {
     const hits = this.ray.intersectObjects([...this.shown.values()].map((s) => s.group), true);
-    const group = hits[0]?.object.parent;
+    const group = hits[0]?.object.parent?.parent;
     return [...this.shown].find(([, s]) => s.group === group)?.[0] ?? null;
   }
 

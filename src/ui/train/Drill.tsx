@@ -134,6 +134,7 @@ function OneLine({ line, count, last, retry, onAgain, onNext, onExit }: OneProps
             classification={attempt ? 'mistake' : undefined}
             arrows={show ? [{ from: expected.from, to: expected.to, classification: 'best' }] : []}
             inCheck={!!shown && /[+#]$/.test(shown.san)}
+            mate={!!shown && shown.san.endsWith('#')}
             plyKey={attempt ? `x${wrong}` : `${stage}${pos}`}
             movable={{ color: moving ? (you === 'w' ? 'white' : 'black') : undefined, dests: moving ? legalDests(fen) : new Map(), isPromotion: (a, b) => isPromotion(fen, a, b), onMove }}
           />

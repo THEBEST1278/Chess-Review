@@ -98,6 +98,7 @@ export function EndgamePractice({ endgame, flavor, onNext, onExit }: Props) {
             lastMove={last && [last.from, last.to]}
             arrows={[]}
             inCheck={!!last && /[+#]$/.test(last.san)}
+            mate={!!last && last.san.endsWith('#')}
             plyKey={moves.length}
             movable={{
               color: moving ? (you === 'w' ? 'white' : 'black') : undefined,

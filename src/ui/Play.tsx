@@ -266,6 +266,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             fog={hidden ?? undefined}
             arrows={[]}
             inCheck={!landed && !!shown && /[+#]$/.test(shown.san)}
+            mate={!landed && !!shown && shown.san.endsWith('#')}
             plyKey={canReplay ? at : moves.length}
             promotions={variant && (variant.promotions ?? ['q', variant.knight, 'r', 'b'])}
             snails={snailInfo?.onBoard}

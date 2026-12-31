@@ -144,6 +144,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
             lastMove={shown ? [shown.from, shown.to] : undefined}
             arrows={[]}
             inCheck={!landed && !!shown && /[+#]/.test(shown.san)}
+            mate={!landed && !!shown && shown.san.endsWith('#')}
             plyKey={canReplay ? at : moves.length}
             promotions={variant && (variant.promotions ?? ['q', variant.knight, 'r', 'b'])}
             booms={landed ? undefined : booms(variantGame, shown, variant)}

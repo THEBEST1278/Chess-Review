@@ -244,6 +244,7 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
             lastMove={shown ? [shown.from, shown.to] : undefined}
             arrows={[]}
             inCheck={!landed && !!shown && /[+#]/.test(shown.san)}
+            mate={!landed && !!shown && shown.san.endsWith('#')}
             plyKey={canReplay ? at : moves.length}
             promotions={variant && ['q', variant.knight, 'r', 'b']}
             booms={landed ? undefined : booms(variantGame, shown, variant)}

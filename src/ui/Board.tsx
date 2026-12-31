@@ -4,7 +4,7 @@ import type { HeadlessState } from '@lichess-org/chessground/state';
 import type { DrawBrush, DrawShape } from '@lichess-org/chessground/draw';
 import { premove } from '@lichess-org/chessground/premove';
 import type { Key, Piece } from '@lichess-org/chessground/types';
-import type { ComponentType } from 'preact';
+import { h, type ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
 import { Badge } from './Badge';
@@ -42,6 +42,8 @@ export interface BoardProps {
   arrows: Arrow[];
   /** The side to move is in check. */
   inCheck?: boolean;
+  /** The side to move is checkmated: its king falls over. */
+  mate?: boolean;
   /** Changes on every navigation so the badge animation replays. */
   plyKey: number | string;
   movable?: Movable;
@@ -74,6 +76,8 @@ export function piecesOf(fen: string): Map<Key, Piece> {
   });
   return pieces;
 }
+
+export const kingSquare = (pieces: Map<Key, Piece>, color: 'white' | 'black'): string | null => [...pieces].find(([, p]) => p.role === 'king' && p.color === color)?.[0] ?? null;
 
 /** The other way around: the first field of a FEN. */
 export function boardOf(pieces: Map<Key, Piece>): string {
@@ -144,7 +148,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails }: BoardProps) {
+function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck = false, mate = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -248,11 +252,26 @@ function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck
   const badgeSquare = lastMove?.[1];
   const pos = badgeSquare ? squarePosition(badgeSquare, orientation) : null;
   const fall = meteor ? squarePosition(meteor, orientation) : null;
+  // A board that opens on a mate shows the king already down.
+  const opened = useRef<string | null>(fen);
+  if (opened.current !== fen) opened.current = null;
+  const mated = mate ? kingSquare(piecesOf(fen), turn) : null;
+  const down = mated ? squarePosition(mated, orientation) : null;
   const tint = classification ? withAlpha(CLASS_COLORS[classification], 0.42) : 'rgba(255, 214, 102, 0.35)';
 
   return (
-    <div class={`board ${movable?.color ? 'board-movable' : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
+    <div class={`board ${movable?.color ? 'board-movable' : ''} ${mated ? `board-mated-${turn}` : ''}`} style={{ '--lastmove': tint } as Record<string, string>}>
       <div ref={el} class="board-cg" />
+      {down && (
+        <div class="board-mate" aria-hidden="true" key={`mate-${fen}`}>
+          <div
+            class={`board-mate-king cg-wrap ${opened.current || prefs.animation === 'off' ? 'board-mate-still' : ''}`}
+            style={{ left: `${down.col * 12.5}%`, top: `${down.row * 12.5}%`, '--wait': `${ANIMATION_MS[prefs.animation]}ms` } as Record<string, string>}
+          >
+            {h('piece', { class: `king ${turn}` })}
+          </div>
+        </div>
+      )}
       {pos && classification && prefs.badges && (
         <div
           key={plyKey}

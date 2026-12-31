@@ -379,6 +379,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
             classification={shownReport?.classification}
             arrows={arrows}
             inCheck={!!shownMove && /[+#]$/.test(shownMove.san)}
+            mate={!!shownMove && shownMove.san.endsWith('#')}
             plyKey={xs ? `x${xs.cursor}-${xs.moves.length}` : ply}
             movable={{ color: ex.movableColor, dests, isPromotion: (from, to) => isPromotion(fen, from, to), onMove: ex.play }}
           />

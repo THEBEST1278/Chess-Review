@@ -154,6 +154,7 @@ function OneMistake({ mistake: m, count, flavor, onClean, onNext, onExit }: OneP
             classification={wrong ? 'mistake' : answer && at === 1 ? 'best' : undefined}
             arrows={[]}
             inCheck={!!shown && /[+#]$/.test(shown.san)}
+            mate={!!shown && shown.san.endsWith('#')}
             plyKey={wrong ? `x${wrong}` : answer ? `a${at}` : String(set) + checking}
             movable={{ color: moving ? (you === 'w' ? 'white' : 'black') : undefined, dests: moving ? legalDests(m.fen) : new Map(), isPromotion: (a, b) => isPromotion(m.fen, a, b), onMove }}
           />
