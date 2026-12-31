@@ -5,7 +5,7 @@ import type { SiteGame } from '../lib/games';
 import { fetchLichessGame, gameUrl } from '../lib/lichess';
 import { lichessUser } from '../lib/lichessAuth';
 import { keepStream, post } from '../lib/lichessPlay';
-import { clockText, isLive, ONLINE_VARIANTS, onGameMessage, onlineResult, runningClock, timeLeft, type GameState, type OnlineGame } from '../lib/online';
+import { chatLine, clockText, isLive, ONLINE_VARIANTS, onGameMessage, onlineResult, runningClock, timeLeft, type ChatLine, type GameState, type OnlineGame } from '../lib/online';
 import type { Color } from '../lib/types';
 import { toFen } from '../lib/variantRules';
 import { Board } from './Board';
@@ -13,6 +13,8 @@ import { openBoardSettings } from './BoardSettings';
 import { Captured } from './Captured';
 import { clearLive, markLive } from './liveGame';
 import { MoveList } from './MoveList';
+import { OnlineChat } from './OnlineChat';
+import { OnlineRematch } from './OnlineRematch';
 import { isTyping } from './theme';
 import { BangNews, boardFen, booms, ReplayControls, revealed, START, useLanding, useReplay, viewGame, type GameView } from './variantView';
 
@@ -20,20 +22,25 @@ interface Props {
   id: string;
   onReview: (game: SiteGame) => void;
   onExit: () => void;
+  /** Another game against the same player has begun. */
+  onRematch: (id: string) => void;
 }
 
 /** A live game on Lichess. Lichess keeps the score and the clocks; this follows along and sends moves. */
-export function Online({ id, onReview, onExit }: Props) {
+export function Online({ id, onReview, onExit, onRematch }: Props) {
   const [game, setGame] = useState<OnlineGame | null>(null);
   const [connected, setConnected] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef<OnlineGame | null>(null);
+  const [heard, setHeard] = useState<ChatLine[]>([]);
 
   useEffect(() => {
     const ctl = new AbortController();
     keepStream(
       `/api/board/game/stream/${encodeURIComponent(id)}`,
       (msg) => {
+        const line = chatLine(msg);
+        if (line) return setHeard((all) => [...all, line]);
         const next = onGameMessage(latest.current, msg, Date.now());
         latest.current = next;
         setGame(next);
@@ -71,7 +78,7 @@ export function Online({ id, onReview, onExit }: Props) {
         </div>
       </div>
     );
-  return <LiveGame game={game} connected={connected} onReview={onReview} onExit={onExit} />;
+  return <LiveGame game={game} heard={heard} connected={connected} onReview={onReview} onExit={onExit} onRematch={onRematch} />;
 }
 
 /** Re-render every so often while something is counting down. */
@@ -96,7 +103,7 @@ function Clock({ state, color }: { state: GameState; color: Color }) {
   );
 }
 
-function LiveGame({ game, connected, onReview, onExit }: { game: OnlineGame; connected: boolean; onReview: Props['onReview']; onExit: () => void }) {
+function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<Props, 'id'> & { game: OnlineGame; heard: ChatLine[]; connected: boolean }) {
   const { state } = game;
   const you: Color = game.players.b.id && game.players.b.id === lichessUser()?.id ? 'b' : 'w';
   const them: Color = you === 'w' ? 'b' : 'w';
@@ -268,13 +275,14 @@ function LiveGame({ game, connected, onReview, onExit }: { game: OnlineGame; con
                     {opening ? 'Opening…' : 'Review this game'}
                   </button>
                 )}
-                <button class={`btn ${variant || result.aborted ? 'btn-primary' : ''}`} onClick={onExit}>
-                  Play again
+                <button class="btn" onClick={onExit}>
+                  New game
                 </button>
                 <a class="btn btn-ghost" href={gameUrl(game.id)} target="_blank" rel="noopener noreferrer">
                   Lichess ↗
                 </a>
               </div>
+              {rival.id && <OnlineRematch game={game} you={you} onStart={onRematch} />}
             </>
           ) : (
             <>
@@ -344,6 +352,8 @@ function LiveGame({ game, connected, onReview, onExit }: { game: OnlineGame; con
             )}
           </div>
         )}
+
+        {rival.id && <OnlineChat gameId={game.id} heard={heard} rival={rival} live={!result} connected={connected} />}
 
         <div class="card moves-card">
           <MoveList plies={plies} moves={[]} current={canReplay ? at : plies.length} onSelect={canReplay ? goTo : () => undefined} badges={false} />

@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { ROLES } from '../src/ui/Board';
 import { sanitize } from '../src/ui/boardPrefs';
+import { fit, FOV, HOME } from '../src/ui/board3d/view';
 import { pieceShape } from '../src/ui/board3d/pieces';
+
+describe('3D camera', () => {
+  it.each([0.8, 1, 1.28, 2])('fits the whole board in a view of shape %s', (aspect) => {
+    const { distance, shift } = fit(aspect);
+    const lens = 1 / Math.tan((FOV * Math.PI) / 360);
+    const seen = [[0, 4.35], [0, -4.35], [1.35, 3.6], [1.35, -3.6]].map(([y, z]) => {
+      const depth = distance - y * Math.cos(HOME.tilt) - z * Math.sin(HOME.tilt);
+      return [(lens * 4.35) / depth / aspect, (lens * (y * Math.sin(HOME.tilt) - z * Math.cos(HOME.tilt))) / depth + shift];
+    });
+    expect(Math.max(...seen.flat().map(Math.abs))).toBeLessThanOrEqual(1);
+    // And it isn't left tiny either.
+    expect(Math.max(...seen.flat().map(Math.abs))).toBeGreaterThan(0.9);
+  });
+});
 
 describe('3D pieces', () => {
   it.each(Object.values(ROLES))('has a %s that stands on its square', (role) => {

@@ -49,6 +49,8 @@ async function errorText(res: Response): Promise<string | null> {
 
 export const post = (path: string, form?: Form) => request(path, { method: 'POST', form });
 
+export const getJson = async (path: string): Promise<unknown> => (await request(path, {})).json();
+
 /** Cuts a stream of text into JSON lines. Blank lines only keep the connection alive. */
 export function lineReader(onMessage: (msg: Record<string, unknown>) => void): (chunk: string) => void {
   let rest = '';
@@ -102,6 +104,27 @@ export async function stream(path: string, onMessage: (msg: Record<string, unkno
     clearInterval(watch);
     opts.signal?.removeEventListener('abort', stop);
   }
+}
+
+/**
+ * Challenge somebody and wait for their answer. Aborting takes the challenge back.
+ * `id` is also the id of the game, once accepted.
+ */
+export async function sendChallenge(name: string, form: Form, signal: AbortSignal): Promise<{ id: string; answer: 'accepted' | 'declined' | 'none' }> {
+  let id = '';
+  let done = '';
+  const withdraw = () => id && !done && post(`/api/challenge/${id}/cancel`).catch(() => undefined);
+  signal.addEventListener('abort', withdraw);
+  await stream(
+    `/api/challenge/${encodeURIComponent(name)}`,
+    (msg) => {
+      const c = (msg.challenge ?? msg) as { id?: unknown };
+      if (typeof c.id === 'string') id = c.id;
+      if (typeof msg.done === 'string') done = msg.done;
+    },
+    { method: 'POST', form: { ...form, keepAliveStream: true }, signal },
+  );
+  return { id, answer: id && done === 'accepted' ? 'accepted' : done === 'declined' ? 'declined' : 'none' };
 }
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000, 15_000];

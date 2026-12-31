@@ -97,6 +97,22 @@ export function onGameMessage(game: OnlineGame | null, msg: Json, now: number): 
   return game;
 }
 
+export interface ChatLine {
+  from: string;
+  text: string;
+}
+
+/** A chat message between the players, if that is what this is. */
+export function chatLine(msg: Json): ChatLine | null {
+  return msg.type === 'chatLine' && msg.room === 'player' && typeof msg.text === 'string' ? { from: String(msg.username ?? ''), text: msg.text } : null;
+}
+
+/** The chat so far, as Lichess lists it. */
+export function chatHistory(json: unknown): ChatLine[] {
+  if (!Array.isArray(json)) return [];
+  return json.filter((l) => typeof l?.text === 'string').map((l) => ({ from: String(l.user ?? ''), text: l.text }));
+}
+
 export const isLive = (s: GameState) => s.status === 'started' || s.status === 'created';
 
 /** Whose clock is ticking. Clocks stand still until both players have moved. */

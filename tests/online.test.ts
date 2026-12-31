@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { challengeOf, isLoginReturn } from '../src/lib/lichessAuth';
 import { lineReader } from '../src/lib/lichessPlay';
-import { clockText, EMPTY_LOBBY, onGameMessage, onLobbyMessage, onlineResult, plainCastling, runningClock, timeLeft, type OnlineGame } from '../src/lib/online';
+import { chatHistory, chatLine, clockText, EMPTY_LOBBY, onGameMessage, onLobbyMessage, onlineResult, plainCastling, runningClock, timeLeft, type OnlineGame } from '../src/lib/online';
 
 // Messages follow the examples in Lichess's API docs.
 const state = (over = {}) => ({ type: 'gameState', moves: '', wtime: 300000, btime: 300000, winc: 0, binc: 0, status: 'started', ...over });
@@ -47,6 +47,16 @@ describe('a live game', () => {
     expect(end({ status: 'resign', winner: 'black' })).toMatchObject({ winner: 'b', text: 'You resigned' });
     expect(end({ status: 'draw' })).toMatchObject({ winner: null, aborted: false });
     expect(end({ status: 'aborted' })).toMatchObject({ aborted: true });
+  });
+});
+
+describe('chat', () => {
+  it('reads messages between the players only', () => {
+    expect(chatLine({ type: 'chatLine', room: 'player', username: 'Kenneth', text: 'Good luck' })).toEqual({ from: 'Kenneth', text: 'Good luck' });
+    expect(chatLine({ type: 'chatLine', room: 'spectator', username: 'x', text: 'y' })).toBeNull();
+    expect(chatLine(state())).toBeNull();
+    expect(chatHistory([{ text: 'Good luck', user: 'kenneth' }, {}])).toEqual([{ from: 'kenneth', text: 'Good luck' }]);
+    expect(chatHistory({ error: 'x' })).toEqual([]);
   });
 });
 

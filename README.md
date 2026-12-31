@@ -170,6 +170,9 @@ browser's storage and is revoked on log out. Lichess's own rules apply: stranger
 minutes or more, friends can also be challenged to blitz, and there is no bullet. Normal and
 Atomic chess only, since Lichess doesn't know Ply's other variants.
 
+There is a chat with your opponent (it can be hidden) and a rematch button with colors swapped. The
+API has no rematch call, so a rematch is sent as a challenge with the same clock and rules.
+
 Engine help during a live game is cheating, so Stockfish games and reviews are locked in every
 Ply tab until it ends (`src/ui/liveGame.ts`).
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { gameUrl } from '../lib/lichess';
 import { finishLogin, isLoginReturn, lichessUser, logout, startLogin, type LichessUser } from '../lib/lichessAuth';
-import { keepStream, post, stream } from '../lib/lichessPlay';
+import { keepStream, post, sendChallenge, stream } from '../lib/lichessPlay';
 import { EMPTY_LOBBY, FRIEND_CLOCKS, onLobbyMessage, PAIRING_CLOCKS, type Clock, type Lobby } from '../lib/online';
 import { SITES } from '../lib/sites';
 import { load, save } from '../lib/storage';
@@ -195,33 +195,16 @@ function LoggedIn({ user, onOpen, onLogout }: { user: LichessUser; onOpen: (id: 
     const [limit, increment] = pick.friendly;
     if (name.toLowerCase() === user.id) return setError('That’s you! Type your friend’s Lichess username.');
     begin(`Waiting for ${name} to accept`, false, async (signal) => {
-      let id = '';
-      let done = '';
-      const withdraw = () => id && !done && post(`/api/challenge/${id}/cancel`).catch(() => undefined);
-      signal.addEventListener('abort', withdraw);
       try {
-        await stream(
-          `/api/challenge/${encodeURIComponent(name)}`,
-          (msg) => {
-            const c = (msg.challenge ?? msg) as { id?: unknown };
-            if (typeof c.id === 'string') id = c.id;
-            if (typeof msg.done === 'string') done = msg.done;
-          },
-          {
-            method: 'POST',
-            form: { rated: pick.rated && pick.variant === 'standard', 'clock.limit': limit * 60, 'clock.increment': increment, color: pick.color, variant: pick.variant, keepAliveStream: true },
-            signal,
-          },
-        );
+        const form = { rated: pick.rated && pick.variant === 'standard', 'clock.limit': limit * 60, 'clock.increment': increment, color: pick.color, variant: pick.variant };
+        const { id, answer } = await sendChallenge(name, form, signal);
+        if (answer !== 'accepted') return answer === 'declined' ? `${name} said no to this one.` : `${name} didn’t answer.`;
+        enter(id);
+        return null;
       } catch (e) {
         if ((e as { status?: number }).status === 404) return `There’s no Lichess player named “${name}”.`;
         throw e;
       }
-      if (done === 'accepted' && id) {
-        enter(id);
-        return null;
-      }
-      return done === 'declined' ? `${name} said no to this one.` : `${name} didn’t answer.`;
     });
   };
 

@@ -631,12 +631,15 @@ main {
 
 .review {
   /* Board size follows the viewport height so board + controls fit above the fold. */
-  --bw: clamp(300px, calc(100svh - 320px), 860px);
+  --bw: clamp(300px, calc(100svh - 176px), 1200px);
+  --cols: var(--bw);
+  --side: minmax(340px, 460px);
   display: grid;
-  grid-template-columns: minmax(0, calc(var(--bw) + 36px)) minmax(330px, 400px);
+  grid-template-columns: minmax(0, calc(var(--cols) + 36px)) var(--side);
+  grid-template-rows: auto 1fr;
   justify-content: center;
   grid-template-areas:
-    'summary summary'
+    'board summary'
     'board side';
   gap: 16px;
   align-items: start;
@@ -1298,7 +1301,7 @@ main {
 
 @media (max-width: 1080px) {
   .review {
-    grid-template-columns: minmax(0, calc(var(--bw) + 36px)) minmax(300px, 340px);
+    --side: minmax(300px, 340px);
   }
 }
 
@@ -1326,38 +1329,8 @@ main {
   }
 }
 
-@media (max-width: 640px) {
-  html,
-  body {
-    font-size: 14px;
-  }
-  .hero {
-    margin-top: 8px;
-  }
-  .search {
-    padding-left: 12px;
-  }
-  .search .btn {
-    padding: 0 14px;
-  }
-  .filters {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-  }
-  .chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0 -16px;
-    padding: 0 16px;
-  }
-  .chip {
-    flex: none;
-  }
-  .games {
-    grid-template-columns: 1fr;
-  }
+/* The game summary, for narrow places: phones, and the side column on computers. */
+@media (max-width: 640px), (min-width: 901px) {
   .summary {
     grid-template-columns: 1fr;
     grid-template-areas:
@@ -1433,6 +1406,40 @@ main {
   }
   .status-bar {
     width: 90px;
+  }
+}
+
+@media (max-width: 640px) {
+  html,
+  body {
+    font-size: 14px;
+  }
+  .hero {
+    margin-top: 8px;
+  }
+  .search {
+    padding-left: 12px;
+  }
+  .search .btn {
+    padding: 0 14px;
+  }
+  .filters {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+  .chip {
+    flex: none;
+  }
+  .games {
+    grid-template-columns: 1fr;
   }
   .board-row {
     gap: 6px;
@@ -1730,9 +1737,10 @@ main {
 }
 
 .play {
-  --bw: clamp(300px, calc(100svh - 250px), 820px);
+  --bw: clamp(300px, calc(100svh - 186px), 1200px);
+  --cols: var(--bw);
   display: grid;
-  grid-template-columns: minmax(0, var(--bw)) minmax(300px, 360px);
+  grid-template-columns: minmax(0, var(--cols)) minmax(300px, 420px);
   grid-template-areas: 'board side';
   justify-content: center;
   gap: 16px;
@@ -1910,8 +1918,12 @@ main {
 }
 .play-buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
   gap: 8px;
+}
+.play-buttons .btn {
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 .play-review-now {
   align-self: center;
@@ -2588,4 +2600,110 @@ main {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* ---------- computers: give the game all the room there is ---------- */
+
+@media (min-width: 901px) {
+  .app-game {
+    max-width: 2000px;
+  }
+  .app-game .topbar {
+    padding: 8px 0;
+  }
+  .app-game .footer {
+    margin-top: 28px;
+  }
+  .summary {
+    padding: 10px 14px 12px;
+  }
+  /* Seen at an angle the board is wider than it is tall. */
+  .review:has(.board-3d),
+  .play:has(.board-3d) {
+    --cols: calc(var(--bw) * 1.28);
+  }
+  .review .board-3d .board-cg,
+  .play .board-3d .board-cg {
+    aspect-ratio: auto;
+    height: min(var(--bw), 84cqw);
+  }
+  .play-player .player-name {
+    font-size: 17px;
+  }
+  .app-game .movelist {
+    max-height: max(290px, 42svh);
+  }
+}
+
+/* ---------- chat with an online opponent ---------- */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.chat .card-title {
+  margin: 0;
+}
+.chat-hide {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chat-hide:hover {
+  color: var(--text);
+}
+.chat-lines {
+  max-height: 170px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.chat-lines p {
+  margin: 0 0 3px;
+  overflow-wrap: anywhere;
+}
+.chat-lines strong {
+  margin-right: 6px;
+  color: var(--text-2);
+}
+.chat-lines .mine strong {
+  color: var(--accent-2);
+}
+.chat-form {
+  display: flex;
+  gap: 8px;
+}
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  /* 16px stops iOS zooming in when the field is focused */
+  font-size: 16px;
+}
+.chat-form input:focus {
+  outline: 0;
+  border-color: rgba(226, 181, 90, 0.6);
+}
+.chat .error {
+  margin: 0;
+  font-size: 13px;
+}
+.rematch {
+  align-items: center;
+}
+.rematch-text {
+  flex: 1 1 100%;
 }

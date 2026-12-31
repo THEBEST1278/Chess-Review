@@ -5,7 +5,7 @@ import {
   type Material,
 } from 'three';
 import { dotShape, pieceShape, ringShape } from './pieces';
-import { eye, FOV, HOME, TARGET, type View } from './view';
+import { eye, fit, FOV, HOME, TARGET, type Fit, type View } from './view';
 
 type Side = 'white' | 'black';
 export interface Piece3D {
@@ -65,6 +65,7 @@ export class BoardScene {
   private scene = new Scene();
   private camera = new PerspectiveCamera(FOV, 1, 1, 60);
   private view: View = { ...HOME };
+  private fitted: Fit = fit(1);
   private turned = 0; // the camera's angle for the side at the bottom
   private shown = new Map<string, Shown>();
   private leaving = new Set<Group>();
@@ -161,7 +162,7 @@ export class BoardScene {
   resetView(): void {
     const from = { ...this.view };
     const to = { ...HOME, angle: from.angle + shortest(this.turned - from.angle) };
-    this.animate(260, (t) => Object.assign(this.view, { angle: mix(from.angle, to.angle, t), tilt: mix(from.tilt, to.tilt, t), zoom: mix(from.zoom, to.zoom, t) }));
+    this.animate(260, (t) => Object.assign(this.view, { angle: mix(from.angle, to.angle, t), tilt: mix(from.tilt, to.tilt, t) }));
     this.look(false);
   }
 
@@ -411,10 +412,10 @@ export class BoardScene {
     const to = from + shortest(by - from);
     this.turned = by;
     this.look(false);
-    const { tilt, zoom } = this.view;
+    const { tilt } = this.view;
     this.animate(state.duration ? 550 : 0, (t) => {
       // Figures turn too: they always face the player at the bottom.
-      this.view = { angle: mix(from, to, t), tilt: mix(tilt, HOME.tilt, t), zoom: mix(zoom, HOME.zoom, t) };
+      this.view = { angle: mix(from, to, t), tilt: mix(tilt, HOME.tilt, t) };
       this.lights.rotation.y = this.view.angle;
       for (const { group } of this.shown.values()) group.rotation.y = mix(by - Math.PI, by, t);
     });
@@ -425,9 +426,16 @@ export class BoardScene {
   }
 
   private resize(): void {
-    const size = this.box.clientWidth;
-    if (!size) return;
-    this.renderer.setSize(size, size, false);
+    const { clientWidth: width, clientHeight: height } = this.box;
+    if (!width || !height) return;
+    this.renderer.setSize(width, height, false);
+    const { camera } = this;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    this.fitted = fit(camera.aspect);
+    // Slide the picture up or down without tilting the board.
+    camera.projectionMatrix.elements[9] -= this.fitted.shift;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     this.wake();
   }
 
@@ -455,7 +463,7 @@ export class BoardScene {
       m.step(t < 1 ? ease(t) : 1);
       if (t < 1) this.motions.push(m);
     }
-    const [x, y, z] = eye(this.view);
+    const [x, y, z] = eye(this.view, this.fitted.distance);
     this.camera.position.set(x, y, z);
     this.camera.lookAt(...TARGET);
     this.camera.updateMatrixWorld();
