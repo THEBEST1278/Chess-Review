@@ -1,20 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ANALYSIS_PRESETS, type AnalysisPreset } from '../config/classification';
 import { LITE_ENGINE, loadEngineFlavors, type EngineFlavor } from '../engine/pool';
-import {
-  ChessComError,
-  fetchArchives,
-  fetchMonth,
-  formatTimeControl,
-  isValidUsername,
-  normalizeUsername,
-  playerColor,
-  type ChessComGame,
-} from '../lib/chesscom';
+import { formatTimeControl, isValidUsername, normalizeUsername, playerColor, SiteError, type SiteGame } from '../lib/games';
 import { CUSTOM_ID } from '../lib/custom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
 import { secretQueenStart } from '../lib/variantRules';
 import { variantById } from '../config/variants';
+import { SITES, siteOfUrl, type SiteId } from '../lib/sites';
 import { load, save } from '../lib/storage';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
@@ -33,9 +25,9 @@ function unfinishedGame(key: string): SavedGame | null {
 const gameForHash = () =>
   location.hash === '#play' ? unfinishedGame(SAVED_GAME_KEY) : location.hash === '#variant' ? unfinishedGame(SAVED_VARIANT_KEY) : null;
 
-const EMPTY_LIST: ListState = { username: '', archives: [], loaded: 0, games: [], variants: 0, loading: false, error: null };
+const EMPTY_LIST: ListState = { username: '', games: [], variants: 0, since: '', next: null, loading: false, error: null };
 
-function sourceFromChessCom(g: ChessComGame, username: string): GameSource {
+function sourceFromSite(g: SiteGame, username: string): GameSource {
   const date = new Date(g.endTime * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   return {
     id: g.url,
@@ -48,19 +40,21 @@ function sourceFromChessCom(g: ChessComGame, username: string): GameSource {
   };
 }
 
-function sourceFromPgn(pgn: string, rememberedUser: string): GameSource {
+function sourceFromPgn(pgn: string, rememberedUsers: string[]): GameSource {
   const game = parseGame(pgn);
   const h = game.headers;
   const white = h.White && h.White !== '?' ? h.White : 'White';
   const black = h.Black && h.Black !== '?' ? h.Black : 'Black';
-  const u = rememberedUser.toLowerCase();
+  const isUser = (name: string) => rememberedUsers.includes(name.toLowerCase());
+  // Chess.com puts the game's address in Link, Lichess in Site.
+  const url = [h.Link, h.Site].find((l) => siteOfUrl(l));
   return {
-    id: h.Link || gameFingerprint(game),
-    url: h.Link?.startsWith('https://www.chess.com/') ? h.Link : undefined,
+    id: url || gameFingerprint(game),
+    url,
     pgn,
     white: { name: white, rating: Number(h.WhiteElo) || undefined },
     black: { name: black, rating: Number(h.BlackElo) || undefined },
-    userColor: u && black.toLowerCase() === u ? 'b' : u && white.toLowerCase() === u ? 'w' : undefined,
+    userColor: isUser(black) ? 'b' : isUser(white) ? 'w' : undefined,
     subtitle: [h.Event && h.Event !== '?' ? h.Event : '', h.Date && !h.Date.includes('?') ? h.Date : ''].filter(Boolean).join(' · ') || 'Pasted PGN',
   };
 }
@@ -68,7 +62,7 @@ function sourceFromPgn(pgn: string, rememberedUser: string): GameSource {
 export function App() {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [filters, setFilters] = useState<Filters>({ time: 'all', result: 'all' });
-  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend|variant|playground)$/.test(location.hash) ? 'play' : 'chesscom'));
+  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend|variant|playground)$/.test(location.hash) ? 'play' : 'games'));
   const [playMode, setPlayMode] = useState<PlayMode>(() => (location.hash === '#friend' ? 'friend' : /^#(variant|playground)$/.test(location.hash) ? 'variants' : 'stockfish'));
   const [source, setSource] = useState<GameSource | null>(null);
   const [play, setPlay] = useState<SavedGame | null>(gameForHash);
@@ -85,7 +79,8 @@ export function App() {
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
   }, []);
   const [flavorId, setFlavorId] = useState<string>(() => load('engine', LITE_ENGINE.id));
-  const lastUser = useRef(load<string>('lastUsername', ''));
+  const [siteId, setSiteId] = useState<SiteId>(() => (load<string>('site', 'chesscom') === 'lichess' ? 'lichess' : 'chesscom'));
+  const site = SITES[siteId];
   const abort = useRef<AbortController | null>(null);
   const listRef = useRef(list);
   listRef.current = list;
@@ -109,44 +104,36 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  /** Fetch archive months one at a time until at least one standard game shows up (max 3 empty months). */
-  const loadMonths = async (state: ListState, signal: AbortSignal) => {
-    let s = { ...state };
-    let tries = 0;
-    const before = s.games.length;
-    while (s.loaded < s.archives.length && tries < 3) {
-      const month = await fetchMonth(s.archives[s.loaded], signal);
-      const standard = month.filter((g) => g.rules === 'chess');
-      s = { ...s, loaded: s.loaded + 1, games: [...s.games, ...standard], variants: s.variants + month.length - standard.length };
-      tries++;
-      if (s.games.length > before) break;
+  /** Load older games until at least one normal game shows up (or three pages had none). */
+  const loadMore = async (state: ListState, signal: AbortSignal) => {
+    let s = state;
+    for (let tries = 0; s.next && tries < 3 && s.games.length === state.games.length; tries++) {
+      const page = await s.next.load(signal);
+      s = { ...s, games: [...s.games, ...page.games], variants: s.variants + page.variants, since: page.since || s.since, next: page.next };
     }
     return s;
   };
 
-  const search = async (raw: string) => {
+  const messageOf = (e: unknown) => (e instanceof SiteError ? e.message : `Something went wrong: ${(e as Error).message}`);
+
+  const search = async (raw: string, from = site) => {
+    abort.current?.abort();
     const username = normalizeUsername(raw);
     if (!isValidUsername(username)) {
-      setList({ ...EMPTY_LIST, error: 'That does not look like a Chess.com username.' });
+      setList({ ...EMPTY_LIST, error: `That does not look like a ${from.name} username.` });
       return;
     }
-    abort.current?.abort();
     const ctl = (abort.current = new AbortController());
-    lastUser.current = username;
-    save('lastUsername', username);
+    save(from.userKey, username);
     setFilters({ time: 'all', result: 'all' });
     setList({ ...EMPTY_LIST, username, loading: true });
     try {
-      const archives = await fetchArchives(username, ctl.signal);
-      if (!archives.length) {
-        setList({ ...EMPTY_LIST, username, error: `${username} has no archived games yet.` });
-        return;
-      }
-      const loaded = await loadMonths({ ...EMPTY_LIST, username, archives, loading: true }, ctl.signal);
-      if (!ctl.signal.aborted) setList({ ...loaded, loading: false });
+      const next = await from.start(username, ctl.signal);
+      const loaded = next && (await loadMore({ ...EMPTY_LIST, username, next, loading: true }, ctl.signal));
+      if (ctl.signal.aborted) return;
+      setList(loaded ? { ...loaded, loading: false } : { ...EMPTY_LIST, username, error: `${username} has no archived games yet.` });
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
-      setList({ ...EMPTY_LIST, username, error: e instanceof ChessComError ? e.message : `Something went wrong: ${(e as Error).message}` });
+      if (!ctl.signal.aborted) setList({ ...EMPTY_LIST, username, error: messageOf(e) });
     }
   };
 
@@ -155,17 +142,24 @@ export function App() {
     const current = listRef.current;
     setList({ ...current, loading: true, error: null });
     try {
-      const next = await loadMonths(current, ctl.signal);
+      const next = await loadMore(current, ctl.signal);
       if (!ctl.signal.aborted) setList({ ...next, loading: false });
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
-      setList({ ...listRef.current, loading: false, error: e instanceof ChessComError ? e.message : (e as Error).message });
+      if (!ctl.signal.aborted) setList({ ...listRef.current, loading: false, error: messageOf(e) });
     }
   };
 
-  useEffect(() => {
-    if (lastUser.current) search(lastUser.current);
-  }, []);
+  /** Show a site's games, picking up with whoever was looked up there last. */
+  const showSite = (id: SiteId) => {
+    setSiteId(id);
+    save('site', id);
+    abort.current?.abort();
+    const username = load<string>(SITES[id].userKey, '');
+    if (username) search(username, SITES[id]);
+    else setList(EMPTY_LIST);
+  };
+
+  useEffect(() => showSite(siteId), []);
 
   const open = (s: GameSource) => {
     setSource(s);
@@ -260,11 +254,12 @@ export function App() {
             list={list}
             filters={filters}
             onFilters={setFilters}
-            initialUsername={lastUser.current}
-            onSearch={search}
+            site={site}
+            onSite={showSite}
+            onSearch={(username) => search(username)}
             onLoadOlder={loadOlder}
-            onOpenGame={(g) => open(sourceFromChessCom(g, list.username))}
-            onOpenPgn={(pgn) => open(sourceFromPgn(pgn, lastUser.current))}
+            onOpenGame={(g) => open(sourceFromSite(g, list.username))}
+            onOpenPgn={(pgn) => open(sourceFromPgn(pgn, Object.values(SITES).map((x) => load<string>(x.userKey, ''))))}
             tab={tab}
             onTab={setTab}
             playHub={{
@@ -311,7 +306,7 @@ export function App() {
 
       <footer class="footer muted">
         Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> and <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">Fairy-Stockfish</a> (GPL-3.0) · Openings:{' '}
-        <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Games: Chess.com public API
+        <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Games: Chess.com and Lichess public APIs
       </footer>
     </div>
   );

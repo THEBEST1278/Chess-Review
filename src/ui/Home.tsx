@@ -2,26 +2,28 @@ import { useState } from 'preact/hooks';
 import {
   countMoves,
   formatTimeControl,
-  monthLabel,
   outcomeFor,
   playerColor,
-  type ChessComGame,
   type Outcome,
+  type SiteGame,
   type TimeClass,
-} from '../lib/chesscom';
+} from '../lib/games';
 import { parseGame, PgnError } from '../lib/pgn';
+import { SITES, type More, type Site, type SiteId } from '../lib/sites';
+import { load } from '../lib/storage';
 import { PlayHub, type PlayHubProps } from './PlayHub';
 
-export type HomeTab = 'chesscom' | 'pgn' | 'play';
+export type HomeTab = 'games' | 'pgn' | 'play';
 
 export interface ListState {
   username: string;
-  archives: string[];
-  /** How many archives (months) have been fetched. */
-  loaded: number;
-  games: ChessComGame[];
+  games: SiteGame[];
   /** Games skipped because they are variants (chess960 etc.). */
   variants: number;
+  /** How far back the loaded games go. */
+  since: string;
+  /** Older games to load; null when that's all of them. */
+  next: More | null;
   loading: boolean;
   error: string | null;
 }
@@ -35,17 +37,18 @@ interface Props {
   list: ListState;
   filters: Filters;
   onFilters: (f: Filters) => void;
-  initialUsername: string;
+  site: Site;
+  onSite: (id: SiteId) => void;
   onSearch: (username: string) => void;
   onLoadOlder: () => void;
-  onOpenGame: (game: ChessComGame) => void;
+  onOpenGame: (game: SiteGame) => void;
   onOpenPgn: (pgn: string) => void;
   tab: HomeTab;
   onTab: (t: HomeTab) => void;
   playHub: PlayHubProps;
 }
 
-const TIME_LABELS: Record<TimeClass, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Daily' };
+const TIME_LABELS: Record<TimeClass, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', daily: 'Daily' };
 const RESULT_LABELS: Record<Outcome, string> = { win: 'Wins', loss: 'Losses', draw: 'Draws' };
 const OUTCOME_TEXT: Record<Outcome, string> = { win: 'Won', loss: 'Lost', draw: 'Draw' };
 
@@ -54,6 +57,7 @@ export function TimeIcon({ tc }: { tc: TimeClass }) {
     bullet: 'M5 15.5c0-3.6 3.4-7.6 8.6-10.3l3.7-1.9-1.4 4C14 12.9 10.2 16.9 6.7 18.8L5 19.7z',
     blitz: 'M13.5 2.5L5 13.5h6l-1.5 8 8.5-11h-6z',
     rapid: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zm-.9 4v5.4l4.3 2.6.9-1.5-3.4-2V7.5z',
+    classical: 'M6 3h12v2.5l-4.6 6.5 4.6 6.5V21H6v-2.5l4.6-6.5L6 5.5zM9 5.5l3 4.3 3-4.3z',
     daily: 'M12 6.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM11 1.5h2v3h-2zm0 18h2v3h-2zM1.5 11h3v2h-3zm18 0h3v2h-3z',
   };
   return (
@@ -63,7 +67,7 @@ export function TimeIcon({ tc }: { tc: TimeClass }) {
   );
 }
 
-function GameCard({ game, username, onOpen }: { game: ChessComGame; username: string; onOpen: () => void }) {
+function GameCard({ game, username, onOpen }: { game: SiteGame; username: string; onOpen: () => void }) {
   const color = playerColor(game, username) ?? 'w';
   const me = color === 'w' ? game.white : game.black;
   const opp = color === 'w' ? game.black : game.white;
@@ -108,18 +112,16 @@ function Chip<T extends string>({ value, current, label, count, onPick }: { valu
 }
 
 export function Home(props: Props) {
-  const { list, filters, onFilters, tab, onTab } = props;
-  const [input, setInput] = useState(props.initialUsername);
+  const { list, filters, onFilters, tab, onTab, site } = props;
+  const [input, setInput] = useState(() => load(site.userKey, ''));
   const [pgn, setPgn] = useState('');
   const [pgnError, setPgnError] = useState<string | null>(null);
 
-  const colorOf = (g: ChessComGame) => playerColor(g, list.username) ?? 'w';
+  const colorOf = (g: SiteGame) => playerColor(g, list.username) ?? 'w';
   const byTime = list.games.filter((g) => filters.time === 'all' || g.timeClass === filters.time);
   const shown = byTime.filter((g) => filters.result === 'all' || outcomeFor(g, colorOf(g)) === filters.result);
   const timeCounts = (t: TimeClass) => list.games.filter((g) => g.timeClass === t).length;
   const resultCounts = (r: Outcome) => byTime.filter((g) => outcomeFor(g, colorOf(g)) === r).length;
-  const nextMonth = list.archives[list.loaded];
-  const lastLoadedMonth = list.loaded > 0 ? monthLabel(list.archives[list.loaded - 1]) : '';
 
   const submitPgn = () => {
     try {
@@ -141,8 +143,8 @@ export function Home(props: Props) {
         <p class="muted">Stockfish runs in your browser. Nothing is uploaded, no account, no tracking.</p>
 
         <div class="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'chesscom'} class={tab === 'chesscom' ? 'on' : ''} onClick={() => onTab('chesscom')}>
-            Chess.com username
+          <button role="tab" aria-selected={tab === 'games'} class={tab === 'games' ? 'on' : ''} onClick={() => onTab('games')}>
+            Your games
           </button>
           <button role="tab" aria-selected={tab === 'pgn'} class={tab === 'pgn' ? 'on' : ''} onClick={() => onTab('pgn')}>
             Paste PGN
@@ -152,7 +154,27 @@ export function Home(props: Props) {
           </button>
         </div>
 
-        {tab === 'chesscom' ? (
+        {tab === 'games' && (
+          <div class="seg sites" role="radiogroup" aria-label="Site">
+            {Object.values(SITES).map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                role="radio"
+                aria-checked={x === site}
+                class={x === site ? 'on' : ''}
+                onClick={() => {
+                  if (x === site) return;
+                  setInput(load(x.userKey, ''));
+                  props.onSite(x.id);
+                }}
+              >
+                {x.name}
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === 'games' ? (
           <form
             class="search"
             onSubmit={(e) => {
@@ -166,8 +188,8 @@ export function Home(props: Props) {
             <input
               value={input}
               onInput={(e) => setInput((e.target as HTMLInputElement).value)}
-              placeholder="Chess.com username"
-              aria-label="Chess.com username"
+              placeholder={`${site.name} username`}
+              aria-label={`${site.name} username`}
               autocomplete="off"
               autocapitalize="off"
               spellcheck={false}
@@ -197,7 +219,7 @@ export function Home(props: Props) {
         )}
       </section>
 
-      {tab === 'chesscom' && (
+      {tab === 'games' && (
         <section class="list">
           {list.error && (
             <div class="notice error-notice" role="alert">
@@ -224,9 +246,9 @@ export function Home(props: Props) {
             </div>
           )}
 
-          {list.username && !list.loading && !list.error && list.loaded > 0 && (
+          {!list.loading && !list.error && list.games.length > 0 && (
             <p class="list-caption muted">
-              {list.games.length} game{list.games.length === 1 ? '' : 's'} for <strong>{list.username}</strong> since {lastLoadedMonth}
+              {list.games.length} game{list.games.length === 1 ? '' : 's'} for <strong>{list.username}</strong> since {list.since}
               {list.variants > 0 && ` · ${list.variants} variant game${list.variants === 1 ? '' : 's'} hidden`}
             </p>
           )}
@@ -238,18 +260,18 @@ export function Home(props: Props) {
             {list.loading && Array.from({ length: list.games.length ? 2 : 6 }, (_, i) => <div class="game skeleton" key={'s' + i} />)}
           </div>
 
-          {!list.loading && list.loaded > 0 && shown.length === 0 && (
+          {list.username && !list.loading && !list.error && shown.length === 0 && (
             <p class="empty muted">
-              {list.games.length ? 'No games match these filters in the months loaded so far.' : `No standard games in ${lastLoadedMonth}.`}
+              {list.games.length ? 'No games match these filters in the games loaded so far.' : `No standard games${list.since && ` since ${list.since}`}.`}
             </p>
           )}
 
-          {nextMonth && !list.loading && (
+          {list.next && !list.loading && (
             <button class="btn load-older" onClick={props.onLoadOlder}>
-              Load older · {monthLabel(nextMonth)}
+              {list.next.label}
             </button>
           )}
-          {list.username && !nextMonth && list.loaded > 0 && !list.loading && <p class="empty muted">That's every archived month.</p>}
+          {!list.next && list.games.length > 0 && !list.loading && <p class="empty muted">That’s all of them.</p>}
         </section>
       )}
     </div>

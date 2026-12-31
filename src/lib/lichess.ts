@@ -1,0 +1,112 @@
+/**
+ * Lichess games of a player, over the public API (no login).
+ *
+ *   GET /api/games/user/{username} -> one JSON object per line, newest first
+ *   (https://lichess.org/api#tag/Games/operation/apiGamesUser)
+ * Everything is parsed defensively; unknown or malformed entries are dropped.
+ * Lichess sends about 25 games a second and asks for one request at a time.
+ */
+import { normalizeUsername, SiteError, type GameSide, type SiteGame, type TimeClass } from './games';
+
+export const LICHESS = 'https://lichess.org';
+export const LICHESS_PAGE = 40;
+
+/** The speeds of normal chess. Asking for these leaves the variants out. */
+const TIME_CLASS: Record<string, TimeClass> = {
+  ultraBullet: 'bullet',
+  bullet: 'bullet',
+  blitz: 'blitz',
+  rapid: 'rapid',
+  classical: 'classical',
+  correspondence: 'daily',
+};
+
+type Json = Record<string, unknown>;
+
+function parseSide(x: unknown, result: string): GameSide {
+  const p = (x ?? {}) as { user?: { name?: unknown }; aiLevel?: unknown; rating?: unknown };
+  const name = p.user?.name;
+  return {
+    username: typeof name === 'string' ? name : typeof p.aiLevel === 'number' ? `Stockfish level ${p.aiLevel}` : 'Anonymous',
+    rating: typeof p.rating === 'number' ? p.rating : 0,
+    result,
+  };
+}
+
+function timeControl(g: Json): string {
+  const clock = g.clock as { initial?: unknown; increment?: unknown } | undefined;
+  if (typeof clock?.initial === 'number') return clock.increment ? `${clock.initial}+${clock.increment}` : `${clock.initial}`;
+  return typeof g.daysPerTurn === 'number' ? `1/${g.daysPerTurn * 86400}` : 'No clock';
+}
+
+export function parseLichessGame(g: Json): SiteGame | null {
+  // Games that were called off before a move have nothing to review.
+  if (typeof g?.id !== 'string' || typeof g.pgn !== 'string' || !g.pgn || !g.moves) return null;
+  if (g.variant !== 'standard' && g.variant !== 'fromPosition') return null;
+  const players = g.players as { white?: unknown; black?: unknown } | undefined;
+  const resultOf = (side: string) => (g.winner === side ? 'win' : g.winner ? 'lose' : 'agreed');
+  const ended = typeof g.lastMoveAt === 'number' ? g.lastMoveAt : Number(g.createdAt) || 0;
+  return {
+    url: `${LICHESS}/${g.id}`,
+    pgn: g.pgn,
+    timeControl: timeControl(g),
+    timeClass: TIME_CLASS[String(g.speed)] ?? 'rapid',
+    endTime: Math.floor(ended / 1000),
+    rated: g.rated === true,
+    rules: 'chess',
+    white: parseSide(players?.white, resultOf('white')),
+    black: parseSide(players?.black, resultOf('black')),
+  };
+}
+
+export interface LichessPage {
+  games: SiteGame[];
+  /** Ask for games up to this moment to get the next page; null when there are no more. */
+  until: number | null;
+}
+
+export function parseLichessPage(text: string, size = LICHESS_PAGE): LichessPage {
+  const raw = text
+    .split('\n')
+    .filter((line) => line.trim())
+    .flatMap((line): Json[] => {
+      try {
+        return [JSON.parse(line) as Json];
+      } catch {
+        return [];
+      }
+    });
+  if (text.trim() && !raw.length) throw new SiteError('Lichess sent a response that could not be read.');
+  const oldest = Math.min(...raw.map((g) => Number(g?.createdAt)).filter((t) => t > 0));
+  return {
+    games: raw.map(parseLichessGame).filter((g): g is SiteGame => !!g),
+    until: raw.length >= size && Number.isFinite(oldest) ? oldest - 1 : null,
+  };
+}
+
+/** One page of a player's normal games, newest first. */
+export async function fetchLichessGames(username: string, until?: number, signal?: AbortSignal): Promise<LichessPage> {
+  const query = new URLSearchParams({
+    max: String(LICHESS_PAGE),
+    perfType: Object.keys(TIME_CLASS).join(','),
+    pgnInJson: 'true',
+    clocks: 'true',
+  });
+  if (until) query.set('until', String(until));
+  let text: string;
+  let res: Response;
+  try {
+    res = await fetch(`${LICHESS}/api/games/user/${encodeURIComponent(normalizeUsername(username))}?${query}`, {
+      signal,
+      headers: { Accept: 'application/x-ndjson' },
+    });
+    text = res.ok ? await res.text() : '';
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new SiteError("Couldn't reach Lichess. Check your connection (or a browser extension blocking lichess.org).");
+  }
+  if (res.status === 404) throw new SiteError(`No Lichess player named "${username.trim()}".`, 404);
+  if (res.status === 429) throw new SiteError('Lichess is limiting requests. Wait a minute and try again.', 429);
+  if (!res.ok) throw new SiteError(`Lichess returned an error (${res.status}).`, res.status);
+  return parseLichessPage(text);
+}

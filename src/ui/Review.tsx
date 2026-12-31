@@ -6,6 +6,7 @@ import { isPromotion, legalDests } from '../lib/explore';
 import { detectBook, loadOpeningBook, type BookInfo } from '../lib/openings';
 import { parseGame, PgnError, sideToMove, uciLineToSan, uciToSan, type ParsedGame, type Ply } from '../lib/pgn';
 import { buildReport, positionEval, type GameReport } from '../lib/review';
+import { siteOfUrl } from '../lib/sites';
 import { CLASSIFICATION_ORDER, type Color, type PositionEval } from '../lib/types';
 import { whiteView, type WhiteView } from '../lib/winprob';
 import { Badge } from './Badge';
@@ -339,7 +340,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
             )}
             {source.url && (
               <a class="btn btn-ghost" href={source.url} target="_blank" rel="noopener noreferrer">
-                Chess.com ↗
+                {siteOfUrl(source.url)?.name ?? 'Original'} ↗
               </a>
             )}
           </div>

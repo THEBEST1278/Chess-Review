@@ -1,11 +1,11 @@
 # Ply: chess game review in the browser
 
-Type a Chess.com username, pick a game, and get a move-by-move Stockfish review with
+Type a Chess.com or Lichess username, pick a game, and get a move-by-move Stockfish review with
 Chess.com-style classifications, Lichess-method accuracy, an eval graph, and arrows.
 You can also try your own moves from any position in a review, or play Stockfish at
 one of eight levels and then review that game.
 No accounts, no backend, no database, no analytics. The only network calls go to
-`api.chess.com` (enforced with a Content-Security-Policy in `index.html`).
+`api.chess.com` and `lichess.org` (enforced with a Content-Security-Policy in `index.html`).
 
 ## Run it
 
@@ -157,6 +157,12 @@ archive URLs it returns. Months load one at a time (Chess.com asks for serial re
 Variant games (chess960 etc.) are hidden. The response parsing is defensive and covered
 by tests against the documented shape. Those fixtures were not captured from the live API,
 because the build sandbox couldn't reach it.
+
+## Lichess API
+
+Games come from `/api/games/user/{user}` ([docs](https://lichess.org/api)), 40 at a time and
+only normal chess. No login needed. The tests follow the examples in those docs.
+`src/lib/sites.ts` puts both sites behind one interface.
 
 ## Keyboard
 

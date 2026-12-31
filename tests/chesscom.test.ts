@@ -1,15 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  ChessComError,
-  countMoves,
-  fetchArchives,
-  fetchMonth,
-  formatTimeControl,
-  monthLabel,
-  outcomeFor,
-  parseGames,
-  playerColor,
-} from '../src/lib/chesscom';
+import { fetchArchives, fetchMonth, monthLabel, parseGames } from '../src/lib/chesscom';
+import { countMoves, formatTimeControl, outcomeFor, playerColor, SiteError } from '../src/lib/games';
 
 // NOTE: built from the documented API shape. These are not captured responses
 // (api.chess.com was unreachable from the build sandbox).
@@ -53,7 +44,7 @@ describe('fetchArchives', () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, 429)));
     await expect(fetchArchives('alice')).rejects.toThrow(/rate limiting/);
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
-    await expect(fetchArchives('alice')).rejects.toBeInstanceOf(ChessComError);
+    await expect(fetchArchives('alice')).rejects.toBeInstanceOf(SiteError);
   });
 
   it('rejects a response without an archives array', async () => {

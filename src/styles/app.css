@@ -1342,6 +1342,8 @@ main {
   }
   .filters {
     flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
   }
   .chips {
     flex-wrap: nowrap;
@@ -2410,4 +2412,10 @@ main {
 
 .secret-text {
   color: var(--accent-2);
+}
+.sites {
+  margin: 0 0 12px;
+}
+.tc-classical {
+  color: #8fb8a8;
 }
