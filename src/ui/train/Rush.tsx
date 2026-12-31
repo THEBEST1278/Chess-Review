@@ -6,6 +6,7 @@ import { Board } from '../Board';
 import { play } from '../sounds';
 import { pliesOf } from '../variantView';
 import { NextButton } from './parts';
+import { countPuzzle } from '../daily';
 import { loadRush, saveRush } from './progress';
 
 const SETUP_MS = 350;
@@ -169,6 +170,7 @@ function RushRun({ all, best, onOver, onExit }: { all: Puzzle[]; best: number; o
     if (ruling === 'right') return setLine([...line, uci]);
     const won = ruling === 'solved';
     play(won ? 'good' : 'bad', 60);
+    if (won) countPuzzle();
     setTries([...tries, { puzzle, won }]);
     setVerdict({ won, uci });
   };

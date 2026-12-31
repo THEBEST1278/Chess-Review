@@ -6,6 +6,7 @@ import { agreedDraw, appendUserMove, buildFriendPgn, describeFriendResult, resig
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { Board } from './Board';
+import { countGame } from './daily';
 import { openBoardSettings } from './BoardSettings';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
@@ -95,6 +96,9 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
   useEffect(() => {
     saveFriendGame({ ...initial, moves, ended, autoFlip });
   }, [moves, ended, autoFlip]);
+  useEffect(() => {
+    if (result) countGame(`f${initial.startedAt}`, moves.length, !ended);
+  }, [!!result]);
 
   useEffect(() => {
     if (!autoFlip || result) return;

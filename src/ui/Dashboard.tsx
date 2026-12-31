@@ -1,19 +1,19 @@
 /** The first screen: what you were doing, who to play next, and what to practice. */
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { PERSONAS, personaById, type Persona } from '../config/personas';
+import { PERSONAS, personaById, REMATCHES, type Persona } from '../config/personas';
 import { variantOf } from '../lib/custom';
 import { allLines, isDue } from '../lib/drill';
 import { toPractice } from '../lib/mistakes';
-import type { Trophies } from '../lib/persona';
+import { beatenOf, nextRival } from '../lib/ladder';
 import { average, tally } from '../lib/stats';
 import { load, save } from '../lib/storage';
-import type { Color } from '../lib/types';
 import { GameCard, type HomeTab, type ListState } from './Home';
 import { PersonaFace } from './PersonaFace';
-import { TROPHIES_KEY } from './Play';
+import { DailyCard } from './daily';
+import { loadTrophies } from './Play';
 import type { PlayHubProps, PlayMode } from './PlayHub';
-import type { ColorChoice } from './PlaySetup';
+import { pickColor, type ColorChoice } from './PlaySetup';
 import type { SiteGame } from '../lib/games';
 import { loadCards, loadMistakes, loadOwnLines, loadRush, loadStats, savedProgress } from './train/progress';
 import type { TrainSession } from './train/Train';
@@ -33,10 +33,6 @@ const STAT_GAMES = 20;
 
 export function greeting(hour: number): string {
   return hour < 5 ? 'Still up?' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-}
-/** The first one you haven't beaten; after that the ones you beat with take-backs, and then the boss again. */
-export function nextRival(won: Trophies): Persona {
-  return PERSONAS.find((p) => !won[p.id]?.wins) ?? PERSONAS.find((p) => !won[p.id].clean) ?? PERSONAS[PERSONAS.length - 1];
 }
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -84,7 +80,7 @@ function Section({ title, more, onMore, class: cls = '', children }: { title: st
 
 export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLabel }: Props) {
   const [now] = useState(() => Date.now());
-  const [trophies] = useState(() => load<Trophies>(TROPHIES_KEY, {}));
+  const [trophies] = useState(loadTrophies);
   const [progress] = useState(savedProgress);
   const [rush] = useState(loadRush);
   const [mistakes] = useState(() => toPractice(loadMistakes(), null, now).length);
@@ -105,13 +101,12 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
 
   const saved = hub.savedGame;
   const rival = saved ? personaById(saved.persona) : nextRival(trophies);
-  const beaten = PERSONAS.filter((p) => trophies[p.id]?.wins).length;
+  const round = rival?.of ? REMATCHES : PERSONAS;
+  const beaten = beatenOf(trophies, round);
   const start = (p: Persona) => {
     save('playPersona', p.id);
     save('playByLevel', false);
-    const color = load<ColorChoice>('playColor', 'w');
-    const side: Color = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
-    hub.onPlay(side, load('playLevel', 3), p.id);
+    hub.onPlay(pickColor(load<ColorChoice>('playColor', 'w')), load('playLevel', 3), p.id);
   };
   const others = [
     { game: hub.savedVariantGame, resume: hub.onResumeVariant, name: () => `${variantOf(hub.savedVariantGame!)?.name ?? 'Variant'} vs Stockfish` },
@@ -136,7 +131,7 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
 
       <section class="rival" style={{ '--hue': rival?.color ?? 'var(--accent)' } as Record<string, string>}>
         <div class="rival-text">
-          <span class="rival-kicker">{saved ? 'Your game' : beaten === PERSONAS.length ? 'You beat them all' : beaten ? 'Next opponent' : 'Your first opponent'}</span>
+          <span class="rival-kicker">{saved ? 'Your game' : beaten === round.length ? 'You beat them all' : rival?.of ? 'Rematch' : beaten ? 'Next opponent' : 'Your first opponent'}</span>
           <h2>{rival?.name ?? `Stockfish, level ${saved!.level}`}</h2>
           <p>{saved ? `${movesOf(saved.moves.length)} played · you are ${saved.color === 'w' ? 'White' : 'Black'}` : rival!.blurb}</p>
         </div>
@@ -149,12 +144,12 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
             {saved ? 'New game' : 'All opponents'}
           </button>
         </div>
-        <div class="rival-row" role="img" aria-label={`${beaten} of ${PERSONAS.length} characters beaten`}>
-          {PERSONAS.map((p) => (
+        <div class="rival-row" role="img" aria-label={`${beaten} of ${round.length} ${rival?.of ? 'rematches won' : 'characters beaten'}`}>
+          {round.map((p) => (
             <span key={p.id} class={`rival-dot ${trophies[p.id]?.wins ? (trophies[p.id].clean ? 'won clean' : 'won') : ''}`} />
           ))}
           <span class="rival-count">
-            {beaten} of {PERSONAS.length} beaten
+            {beaten} of {round.length} {rival?.of ? 'rematches won' : 'beaten'}
           </span>
         </div>
       </section>
@@ -168,6 +163,8 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
           <span class="dash-go">Continue</span>
         </button>
       ))}
+
+      <DailyCard onPuzzles={() => (progress ? onTrain({ kind: 'puzzles', theme: 'mixed' }) : train('puzzles'))} onGame={() => play('stockfish')} />
 
       <Section title="Train" class="dash-train">
         <div class="tiles">

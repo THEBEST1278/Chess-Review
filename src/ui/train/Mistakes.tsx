@@ -10,6 +10,7 @@ import { Board } from '../Board';
 import { MoveList } from '../MoveList';
 import { PIECE_NAMES, pliesOf, ReplayControls, useReplay } from '../variantView';
 import { BoardButtons, NextButton, TrainBar, useOrientation } from './parts';
+import { countPuzzle } from '../daily';
 import { updateMistake } from './progress';
 
 const SETUP_MS = 700;
@@ -81,8 +82,10 @@ function OneMistake({ mistake: m, count, flavor, onClean, onNext, onExit }: OneP
     const card = grade(m.card, won, Date.now());
     updateMistake(m.id, { card });
     setDue(card.due);
-    if (won) onClean();
-    else setFailed(true);
+    if (won) {
+      onClean();
+      countPuzzle();
+    } else setFailed(true);
   };
   const right = (uci: string) => {
     settle(true);

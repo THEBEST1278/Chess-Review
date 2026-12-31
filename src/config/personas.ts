@@ -6,6 +6,8 @@ export type Style = 'queen' | 'copy' | 'greedy' | 'pawns' | 'attack' | 'solid' |
 
 export interface Persona {
   id: string;
+  /** For a rematch: whose. */
+  of?: string;
   name: string;
   /** Under the name. */
   title: string;
@@ -79,4 +81,20 @@ export const PERSONAS: Persona[] = [
   },
 ];
 
-export const personaById = (id: string | undefined): Persona | undefined => PERSONAS.find((p) => p.id === id);
+/** The rematches: the same taste, but looking further ahead and giving less away for it. */
+const STRONGER: Record<string, Pick<Persona, 'stars' | 'depth' | 'multiPv' | 'maxLoss' | 'temperature'> & { hello: string }> = {
+  dottie: { stars: 3, depth: 8, multiPv: 20, maxLoss: 9, temperature: 2, hello: 'She’s back. And she practiced.' },
+  echo: { stars: 3, depth: 8, multiPv: 20, maxLoss: 8, temperature: 1.8, hello: 'Again! Again! Better! Better!' },
+  gobbles: { stars: 3, depth: 9, multiPv: 20, maxLoss: 6.5, temperature: 1.5, hello: 'I skipped lunch for this.' },
+  pip: { stars: 3, depth: 9, multiPv: 20, maxLoss: 5.5, temperature: 1.4, hello: 'Bigger steps this time!' },
+  blaze: { stars: 4, depth: 11, multiPv: 12, maxLoss: 3.5, temperature: 0.9, hello: 'You left some embers.' },
+  rocky: { stars: 4, depth: 12, multiPv: 8, maxLoss: 2.2, temperature: 0.7, hello: 'I fixed that crack.' },
+  sam: { stars: 5, depth: 13, multiPv: 6, maxLoss: 1.5, temperature: 0.4, hello: 'New deal. Worse terms.' },
+  baroness: { stars: 5, depth: 16, multiPv: 2, maxLoss: 0.4, temperature: 0.12, hello: 'I have come for my crown.' },
+};
+export const REMATCHES: Persona[] = PERSONAS.map((p) => {
+  const { hello, ...stronger } = STRONGER[p.id];
+  return { ...p, ...stronger, id: `${p.id}2`, of: p.id, name: `${p.name} II`, slip: 0, says: { ...p.says, hello } };
+});
+
+export const personaById = (id: string | undefined): Persona | undefined => PERSONAS.find((p) => p.id === id) ?? REMATCHES.find((p) => p.id === id);

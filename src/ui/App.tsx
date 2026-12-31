@@ -16,7 +16,9 @@ import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type Frien
 import { clearLive, liveGameId, useLiveGame } from './liveGame';
 import { sourceFromSite } from './gameSource';
 import { MuteButton } from './MuteButton';
+import { DailyToast } from './daily';
 import { Nav } from './Nav';
+import { pickColor, type ColorChoice } from './PlaySetup';
 import { Home, HOME_TABS, type Filters, type HomeTab, type ListState } from './Home';
 import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
 import { Online } from './Online';
@@ -33,6 +35,9 @@ function unfinishedGame(key: string): SavedGame | null {
 /** The game a '#play' or '#variant' address should resume. */
 const gameForHash = () =>
   location.hash === '#play' ? unfinishedGame(SAVED_GAME_KEY) : location.hash === '#variant' ? unfinishedGame(SAVED_VARIANT_KEY) : null;
+
+/** Against a character, with the color picked last. */
+const newGame = (persona: string): SavedGame => ({ color: pickColor(load<ColorChoice>('playColor', 'w')), level: load('playLevel', 3), persona, moves: [], resigned: false, startedAt: Date.now() });
 
 const TAB_KEY = 'ply-tab';
 function lastTab(): HomeTab {
@@ -346,6 +351,13 @@ export function App() {
               setTab('play');
               back();
             }}
+            onNext={(id) => {
+              const g = newGame(id);
+              save('playPersona', id);
+              save(SAVED_GAME_KEY, g);
+              setPlay(g);
+              window.scrollTo(0, 0);
+            }}
           />
         ) : friend ? (
           <Friend key={friend.startedAt} initial={friend} onReview={reviewPlayed} onNewGame={back} />
@@ -408,6 +420,8 @@ export function App() {
       </main>
 
       {settingsOpen && <BoardSettings onClose={() => setSettingsOpen(false)} />}
+
+      <DailyToast />
 
       {appOpen && <AppPanel onClose={() => setAppOpen(false)} />}
 

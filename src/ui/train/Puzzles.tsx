@@ -7,6 +7,7 @@ import { Board } from '../Board';
 import { MoveList } from '../MoveList';
 import { PIECE_NAMES, pliesOf, ReplayControls, useReplay } from '../variantView';
 import { BoardButtons, NextButton, TrainBar, useOrientation } from './parts';
+import { countPuzzle } from '../daily';
 import { loadProgress, PROGRESS_KEY } from './progress';
 
 const SETUP_MS = 700;
@@ -99,6 +100,7 @@ function OnePuzzle({ puzzle, theme, onNext, onExit }: { puzzle: Puzzle; theme: s
     const now = record(old, puzzle, won);
     const kept = theme === 'missed' ? { ...old, missed: now.missed } : now;
     save(PROGRESS_KEY, kept);
+    if (won) countPuzzle();
     setProgress(kept);
   };
   const fail = () => {

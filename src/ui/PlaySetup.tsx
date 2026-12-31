@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks';
-import { personaById, PERSONAS } from '../config/personas';
+import { personaById, PERSONAS, REMATCHES, type Persona } from '../config/personas';
 import { BOT_LEVELS, botLevel } from '../config/play';
-import type { Trophies } from '../lib/persona';
+import { beatenOf, isOpen, keyTo, nextRival, rematchesOpen } from '../lib/ladder';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { PersonaFace } from './PersonaFace';
-import { TROPHIES_KEY, type SavedGame } from './Play';
+import { loadTrophies, type SavedGame } from './Play';
 
 export type ColorChoice = Color | 'random';
+export const pickColor = (c: ColorChoice): Color => (c === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : c);
 
 interface Props {
   saved: SavedGame | null;
@@ -31,17 +32,25 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
   const [level, setLevel] = useState<number>(() => load('playLevel', 3));
   const info = botLevel(level);
   const [byLevel, setByLevel] = useState(() => load('playByLevel', false));
-  const [persona, setPersona] = useState(() => personaById(load('playPersona', '')) ?? PERSONAS[0]);
-  const [trophies] = useState(() => load<Trophies>(TROPHIES_KEY, {}));
+  const [trophies] = useState(loadTrophies);
+  const [anyone, setAnyone] = useState(() => load('playAnyone', false));
+  const open = (p: Persona, free = anyone) => free || isOpen(trophies, p);
+  const [persona, setPersona] = useState(() => {
+    const last = personaById(load('playPersona', ''));
+    return last && open(last) ? last : nextRival(trophies);
+  });
+  const again = !!persona.of;
+  const people = again ? REMATCHES : PERSONAS;
   const withPersona = characters && !byLevel;
-  const beaten = PERSONAS.filter((p) => trophies[p.id]?.wins).length;
+  const beaten = beatenOf(trophies, people);
+  const locked = withPersona && !open(persona);
   const savedPersona = personaById(saved?.persona);
 
   const start = () => {
     save('playColor', color);
     save('playLevel', level);
     save('playPersona', persona.id);
-    onStart(color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color, level, withPersona ? persona.id : undefined);
+    onStart(pickColor(color), level, withPersona ? persona.id : undefined);
   };
 
   return (
@@ -97,16 +106,40 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
 
       {withPersona ? (
       <div class="setup-row">
-        <span class="setup-label">Opponent · {beaten} of {PERSONAS.length} beaten</span>
+        <span class="setup-label">Opponent · {beaten} of {people.length} beaten</span>
+        {(anyone || rematchesOpen(trophies)) && (
+          <div class="seg" role="radiogroup" aria-label="Round">
+            {([[false, 'First round'], [true, 'Rematches']] as const).map(([v, label]) => (
+              <button
+                key={label}
+                type="button"
+                role="radio"
+                aria-checked={again === v}
+                class={again === v ? 'on' : ''}
+                onClick={() => again !== v && setPersona((v ? REMATCHES : PERSONAS)[people.indexOf(persona)])}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <div class="personas" role="radiogroup" aria-label="Opponent">
-          {PERSONAS.map((p) => {
+          {people.map((p) => {
             const won = trophies[p.id];
+            const shut = !open(p);
             const mark = won?.wins ? (won.clean ? 'beaten without take-backs' : 'beaten') : '';
             return (
-              <button key={p.id} type="button" role="radio" aria-checked={p === persona} aria-label={`${p.name}, ${p.title}, difficulty ${p.stars} of 5${mark && `, ${mark}`}`} class={`persona ${p === persona ? 'on' : ''}`} onClick={() => setPersona(p)}>
+              <button key={p.id} type="button" role="radio" aria-checked={p === persona} aria-label={`${p.name}, ${p.title}, difficulty ${p.stars} of 5${mark && `, ${mark}`}${shut ? ', locked' : ''}`} class={`persona ${p === persona ? 'on' : ''} ${shut ? 'locked' : ''}`} onClick={() => setPersona(p)}>
                 <PersonaFace persona={p} size={52} />
                 <strong>{p.name}</strong>
                 <Stars n={p.stars} />
+                {shut && (
+                  <span class="persona-lock" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="12" height="12">
+                      <path d="M7 10V8a5 5 0 0 1 10 0v2h1.5v10h-13V10zM9.5 10h5V8a2.5 2.5 0 0 0-5 0z" fill="currentColor" />
+                    </svg>
+                  </span>
+                )}
                 {mark && (
                   <span class={`persona-won ${won.clean ? 'clean' : ''}`} title={mark[0].toUpperCase() + mark.slice(1)}>
                     ✓
@@ -122,6 +155,20 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
           <span class="muted">How to beat {persona.name}: {persona.tip}</span>
         </div>
         {beaten > 0 && <p class="muted persona-key">✓ beaten · gold ✓ beaten without take-backs</p>}
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={anyone}
+            onChange={(e) => {
+              const free = (e.target as HTMLInputElement).checked;
+              setAnyone(free);
+              save('playAnyone', free);
+              if (!open(persona, free)) setPersona(nextRival(trophies));
+            }}
+          />
+          <span class="switch-track" aria-hidden="true" />
+          Play anyone, in any order
+        </label>
       </div>
       ) : (
       <div class="setup-row">
@@ -147,8 +194,8 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
       </div>
       )}
 
-      <button class="btn btn-primary btn-lg" disabled={disabled} onClick={start}>
-        {withPersona ? `Play ${persona.name}` : saved ? 'Start a new game' : 'Start game'}
+      <button class="btn btn-primary btn-lg" disabled={disabled || locked} onClick={start}>
+        {locked ? `Beat ${keyTo(persona)?.name} first` : withPersona ? `Play ${persona.name}` : saved ? 'Start a new game' : 'Start game'}
       </button>
     </div>
   );

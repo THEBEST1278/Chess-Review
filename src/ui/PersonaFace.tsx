@@ -123,8 +123,8 @@ const FACES: Record<string, ComponentChildren> = {
 
 export function PersonaFace({ persona, size = 40 }: { persona: Persona; size?: number }) {
   return (
-    <span class="persona-face" style={{ '--face': persona.color, width: `${size}px`, height: `${size}px` } as Record<string, string>} aria-hidden="true">
-      <svg viewBox="0 0 48 48">{FACES[persona.id]}</svg>
+    <span class={`persona-face ${persona.of ? 'is-rematch' : ''}`} style={{ '--face': persona.color, width: `${size}px`, height: `${size}px` } as Record<string, string>} aria-hidden="true">
+      <svg viewBox="0 0 48 48">{FACES[persona.of ?? persona.id]}</svg>
     </span>
   );
 }

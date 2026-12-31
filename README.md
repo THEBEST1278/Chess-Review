@@ -182,6 +182,15 @@ Play → Stockfish has eight characters besides the plain levels (`src/config/pe
 each character adds its own taste (`src/lib/persona.ts`), such as taking things, pushing pawns or aiming at the king, and
 picks among the moves that don't give up more than its limit. Wins are kept in this browser.
 
+They form a ladder (`src/lib/ladder.ts`): beating one unlocks the next, and beating all eight unlocks a stronger "II" version
+of each. "Play anyone, in any order" turns the locks off.
+
+## Daily goal
+
+The home screen keeps a small goal for each day (`src/lib/daily.ts`), such as 5 puzzles or 1 game, and counts the days in a row.
+Solved puzzles count, also in a rush or from your own mistakes, and so do finished games of any kind; a game given up within
+the first 10 moves doesn't. Days follow the device's clock.
+
 ## Training
 
 The **Train** tab has three kinds of practice. Progress stays in this browser.

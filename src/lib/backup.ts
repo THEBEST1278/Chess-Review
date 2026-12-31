@@ -1,4 +1,6 @@
 /** A backup of everything Ply keeps in this browser, as one JSON file. */
+import { PERSONAS, REMATCHES } from '../config/personas';
+import { readDaily } from './daily';
 import { readCards, readOwnLines } from './drill';
 import { readMistakes } from './mistakes';
 import { readProgress } from './puzzles';
@@ -19,9 +21,9 @@ export const MAX_BACKUP_BYTES = 12_000_000;
 const KINDS = {
   text: ['site', 'lastUsername', 'lastLichessUsername', 'preset', 'engine', 'customAgainst', 'playColor', 'playPersona', 'variantPick', 'statsPlayer', 'mistakePlayer', 'trainMode'],
   number: ['playLevel', 'personaCounted'],
-  flag: ['hideChat', 'exploreReplies', 'friendAutoFlip', 'playByLevel'],
+  flag: ['hideChat', 'exploreReplies', 'friendAutoFlip', 'playByLevel', 'playAnyone'],
   list: ['mistakes', 'gamesLookedAt', 'gameStats', 'ownLines', 'endgamesDone'],
-  object: ['boardPrefs', 'puzzles', 'drillCards', 'puzzleRush', 'personaWins', 'trainSession', 'playGame', 'variantGame', 'friendGame', 'customFriendGame', 'customSetup', 'onlinePick', 'friendNames'],
+  object: ['boardPrefs', 'puzzles', 'drillCards', 'puzzleRush', 'personaWins', 'daily', 'trainSession', 'playGame', 'variantGame', 'friendGame', 'customFriendGame', 'customSetup', 'onlinePick', 'friendNames'],
 } as const;
 type Kind = keyof typeof KINDS;
 const KIND_OF = new Map<string, Kind>((Object.keys(KINDS) as Kind[]).flatMap((k) => KINDS[k].map((key): [string, Kind] => [key, k])));
@@ -107,6 +109,9 @@ export interface Summary {
   solved: number;
   rush: number;
   beaten: number;
+  rematches: number;
+  /** Longest streak of daily goals. */
+  streak: number;
   mistakes: number;
   games: number;
   lines: number;
@@ -115,12 +120,15 @@ export interface Summary {
 /** The part of it people care about, to compare two backups. */
 export function summarize(data: Saved): Summary {
   const progress = readProgress(data.puzzles ?? null);
-  const wins = Object.values((data.personaWins ?? {}) as Record<string, { wins?: number } | null>);
+  const wins = (data.personaWins ?? {}) as Record<string, { wins?: number } | null>;
+  const beaten = (list: { id: string }[]) => list.filter((p) => wins[p.id]?.wins).length;
   return {
     rating: progress?.played ? Math.round(progress.rating) : null,
     solved: progress?.solved ?? 0,
     rush: readRush(data.puzzleRush ?? null).best,
-    beaten: wins.filter((w) => w?.wins).length,
+    beaten: beaten(PERSONAS),
+    rematches: beaten(REMATCHES),
+    streak: readDaily(data.daily ?? null, '').best,
     mistakes: readMistakes(data.mistakes ?? null).length,
     games: readStats(data.gameStats ?? null).length,
     lines: Object.keys(readCards(data.drillCards ?? null)).length + readOwnLines(data.ownLines ?? null).length,

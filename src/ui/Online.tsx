@@ -9,6 +9,7 @@ import { chatLine, clockText, isLive, ONLINE_VARIANTS, onGameMessage, onlineResu
 import type { Color } from '../lib/types';
 import { toFen } from '../lib/variantRules';
 import { Board } from './Board';
+import { countGame } from './daily';
 import { openBoardSettings } from './BoardSettings';
 import { Captured } from './Captured';
 import { clearLive, markLive } from './liveGame';
@@ -142,6 +143,9 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
   const { landed, meteor } = useLanding(variantGame, moves);
 
   const result = onlineResult(game, you);
+  useEffect(() => {
+    if (result && !result.aborted) countGame(`o${game.id}`, state.moves.length, state.status === 'mate' || state.status === 'variantEnd');
+  }, [!!result]);
   const yourTurn = !result && !!view && turn === you && !pending;
   const canReplay = !!variant && !!result && plies.length > 0;
   const { at, goTo } = useReplay(canReplay, plies.length);

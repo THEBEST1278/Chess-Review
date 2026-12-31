@@ -474,3 +474,167 @@
     transform: translateY(8px);
   }
 }
+
+/* ---------- daily goal ---------- */
+
+.daily {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(110deg, rgba(255, 138, 61, 0.1), transparent 55%), var(--surface);
+}
+.daily.is-done {
+  border-color: rgba(255, 138, 61, 0.45);
+}
+.daily h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.daily p {
+  margin: 0;
+}
+.daily-pick {
+  grid-template-columns: minmax(0, 1fr);
+}
+.daily-pick .chips {
+  margin-top: 12px;
+}
+.daily-ring {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+.daily-ring > svg:first-child {
+  display: block;
+  transform: rotate(-90deg);
+}
+.daily-ring circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 7;
+}
+.daily-ring .daily-arc {
+  stroke: #ff8a3d;
+}
+.daily-ring .flame {
+  position: absolute;
+  inset: 20px;
+}
+.flame {
+  width: 32px;
+  height: 32px;
+  fill: var(--text-3);
+}
+.flame.lit {
+  fill: #ff8a3d;
+}
+.daily-streak {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffb37f;
+}
+.daily-streak span {
+  color: var(--text-2);
+}
+.daily-week {
+  display: flex;
+  gap: 7px;
+}
+.daily-week span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.daily-week i {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.daily-week .today {
+  color: var(--text);
+}
+.daily-week .today i {
+  box-shadow: 0 0 0 1.5px rgba(255, 138, 61, 0.7);
+}
+.daily-week .done i {
+  background: #ff8a3d;
+}
+.daily-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  .daily {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 16px;
+  }
+  .daily-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .daily-week,
+  .daily-buttons {
+    grid-column: 1 / -1;
+  }
+  .daily-week {
+    justify-content: space-between;
+  }
+  .daily-week i {
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+  }
+  .daily-buttons .btn-primary {
+    flex: 1;
+  }
+}
+
+.daily-toast-spot {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 90;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.daily-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px 9px 12px;
+  border: 1px solid rgba(255, 138, 61, 0.55);
+  border-radius: 16px;
+  background: #241a14;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.daily-toast strong {
+  display: block;
+  font-size: 14.5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .daily-toast {
+    animation: toast-in 0.3s var(--ease);
+  }
+  .daily-arc {
+    transition: stroke-dasharray 0.6s var(--ease);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}

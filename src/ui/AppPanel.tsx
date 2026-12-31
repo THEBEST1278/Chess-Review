@@ -60,6 +60,8 @@ const ROWS: [string, (s: Summary) => string][] = [
   ['Puzzles solved', (s) => String(s.solved)],
   ['Best rush', (s) => String(s.rush)],
   ['Characters beaten', (s) => `${s.beaten} of ${PERSONAS.length}`],
+  ['Rematches won', (s) => String(s.rematches)],
+  ['Best daily streak', (s) => String(s.streak)],
   ['Games in Stats', (s) => String(s.games)],
   ['Your mistakes', (s) => String(s.mistakes)],
   ['Opening lines', (s) => String(s.lines)],

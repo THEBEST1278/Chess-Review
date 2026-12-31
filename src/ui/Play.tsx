@@ -6,6 +6,7 @@ import { variantEngine, type EngineFlavor } from '../engine/pool';
 import { fogGuesses, VARIANT_MAX_THINK_MS } from '../config/variants';
 import { variantOf, type CustomSetup } from '../lib/custom';
 import { pickBotMove } from '../lib/botpick';
+import { isBeaten, isOpen, nextRival, rematchesOpen } from '../lib/ladder';
 import { addWin, moodOf, pickPersonaMove, situation, type Trophies } from '../lib/persona';
 import { foggedSan, foggedView, guessPosition, vote } from '../lib/fog';
 import { appendUserMove, botName, buildPlayPgn, describeResult, resignation } from '../lib/play';
@@ -18,6 +19,7 @@ import { Captured } from './Captured';
 import { foggedMaterial, materialOf } from '../lib/captured';
 import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, START, useLanding, useReplay, viewGame, withLuck } from './variantView';
 import { Board } from './Board';
+import { countGame } from './daily';
 import { MoveList } from './MoveList';
 import { PersonaFace } from './PersonaFace';
 import type { GameSource } from './Review';
@@ -52,8 +54,11 @@ interface Props {
   flavor: EngineFlavor;
   onReview: (source: GameSource) => void;
   onNewGame: () => void;
+  /** Straight on to the next character. */
+  onNext: (persona: string) => void;
 }
 
+export const loadTrophies = () => load<Trophies>(TROPHIES_KEY, {});
 const COUNTED_KEY = 'personaCounted';
 
 /** What to announce about secret queens: one exposed by the last move, and at the end which pawns they were. */
@@ -85,13 +90,15 @@ export function isUnfinished(g: SavedGame | null): g is SavedGame {
   }
 }
 
-export function Play({ initial, flavor, onReview, onNewGame }: Props) {
+export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
   const [moves, setMoves] = useState<string[]>(initial.moves);
   const [resigned, setResigned] = useState(initial.resigned);
   const [thinking, setThinking] = useState(false);
   const [premoveReset, setPremoveReset] = useState(0);
   const [confirmResign, setConfirmResign] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Who the win just unlocked. */
+  const [news, setNews] = useState<string | null>(null);
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.color === 'w' ? 'white' : 'black');
   const [tookBack, setTookBack] = useState(!!initial.tookBack);
   const level = botLevel(initial.level);
@@ -127,7 +134,14 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   useEffect(() => {
     if (!persona || result?.winner !== you || load(COUNTED_KEY, 0) === initial.startedAt) return;
     save(COUNTED_KEY, initial.startedAt);
-    save(TROPHIES_KEY, addWin(load<Trophies>(TROPHIES_KEY, {}), persona.id, tookBack));
+    const before = loadTrophies();
+    const after = addWin(before, persona.id, tookBack);
+    save(TROPHIES_KEY, after);
+    const next = nextRival(after);
+    if (!isBeaten(before, persona)) setNews(!rematchesOpen(before) && rematchesOpen(after) ? 'You climbed the whole ladder! Now everyone wants a rematch, and they’ve practiced.' : isOpen(before, next) ? null : `${next.name} is unlocked!`);
+  }, [!!result]);
+  useEffect(() => {
+    if (result) countGame(`p${initial.startedAt}`, moves.length, !resigned);
   }, [!!result]);
 
   // Stockfish's turn.
@@ -227,6 +241,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   // From the position alone: the 'thinking' flag clears a render after Stockfish's move lands, and a premove must fire on that first render.
   const yourTurn = !result && turn === you;
   const boardColor = you === 'w' ? 'white' : 'black';
+  const next = persona && result?.winner === you ? nextRival(loadTrophies()) : undefined;
   const outcome = result ? (result.winner === null ? 'draw' : result.winner === you ? 'win' : 'loss') : null;
 
   const losses = (c: Color) => variant?.roulette && <RouletteCount moves={moves.slice(0, canReplay ? at : undefined)} color={c} />;
@@ -345,9 +360,15 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
                 {describeResult(result, you, bot)} · {result.result.replace('1/2-1/2', '½–½')}
               </span>
               {persona && outcome === 'win' && <strong class="persona-beaten">✓ {bot} beaten{tookBack ? '. Now try it without take-backs for a gold ✓' : ' without a single take-back!'}</strong>}
+              {news && <strong class="persona-news">{news}</strong>}
               <div class="play-actions">
+                {next && next !== persona && (
+                  <button class="btn btn-primary" onClick={() => onNext(next.id)}>
+                    Play {next.name}
+                  </button>
+                )}
                 {!variant && (
-                  <button class="btn btn-primary" onClick={review}>
+                  <button class={`btn ${next && next !== persona ? '' : 'btn-primary'}`} onClick={review}>
                     Review this game
                   </button>
                 )}
