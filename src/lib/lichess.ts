@@ -84,6 +84,22 @@ export function parseLichessPage(text: string, size = LICHESS_PAGE): LichessPage
   };
 }
 
+async function getText(path: string, accept: string, notFound: string, signal?: AbortSignal): Promise<string> {
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(LICHESS + path, { signal, headers: { Accept: accept } });
+    text = res.ok ? await res.text() : '';
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new SiteError("Couldn't reach Lichess. Check your connection (or a browser extension blocking lichess.org).");
+  }
+  if (res.status === 404) throw new SiteError(notFound, 404);
+  if (res.status === 429) throw new SiteError('Lichess is limiting requests. Wait a minute and try again.', 429);
+  if (!res.ok) throw new SiteError(`Lichess returned an error (${res.status}).`, res.status);
+  return text;
+}
+
 /** One page of a player's normal games, newest first. */
 export async function fetchLichessGames(username: string, until?: number, signal?: AbortSignal): Promise<LichessPage> {
   const query = new URLSearchParams({
@@ -93,20 +109,13 @@ export async function fetchLichessGames(username: string, until?: number, signal
     clocks: 'true',
   });
   if (until) query.set('until', String(until));
-  let text: string;
-  let res: Response;
-  try {
-    res = await fetch(`${LICHESS}/api/games/user/${encodeURIComponent(normalizeUsername(username))}?${query}`, {
-      signal,
-      headers: { Accept: 'application/x-ndjson' },
-    });
-    text = res.ok ? await res.text() : '';
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') throw e;
-    throw new SiteError("Couldn't reach Lichess. Check your connection (or a browser extension blocking lichess.org).");
-  }
-  if (res.status === 404) throw new SiteError(`No Lichess player named "${username.trim()}".`, 404);
-  if (res.status === 429) throw new SiteError('Lichess is limiting requests. Wait a minute and try again.', 429);
-  if (!res.ok) throw new SiteError(`Lichess returned an error (${res.status}).`, res.status);
-  return parseLichessPage(text);
+  return parseLichessPage(await getText(`/api/games/user/${encodeURIComponent(normalizeUsername(username))}?${query}`, 'application/x-ndjson', `No Lichess player named "${username.trim()}".`, signal));
+}
+
+/** One finished game. */
+export async function fetchLichessGame(id: string): Promise<SiteGame> {
+  const text = await getText(`/game/export/${encodeURIComponent(id)}?pgnInJson=true&clocks=true`, 'application/json', 'Lichess does not know this game.');
+  const game = parseLichessPage(text).games[0];
+  if (!game) throw new SiteError('This game can’t be reviewed.');
+  return game;
 }

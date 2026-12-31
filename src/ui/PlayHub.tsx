@@ -6,15 +6,17 @@ import type { Color } from '../lib/types';
 import type { FriendGame } from './Friend';
 import type { SavedGame } from './Play';
 import { FriendSetup } from './FriendSetup';
+import { OnlineLobby } from './OnlineLobby';
 import { OpponentSetup } from './OpponentSetup';
 import { Playground } from './Playground';
 import { PlaySetup } from './PlaySetup';
 
-export type PlayMode = 'stockfish' | 'friend' | 'variants';
+export type PlayMode = 'stockfish' | 'friend' | 'online' | 'variants';
 
 const MODES: [PlayMode, string][] = [
   ['stockfish', 'Stockfish'],
   ['friend', 'A friend'],
+  ['online', 'Online'],
   ['variants', 'Variants'],
 ];
 
@@ -33,6 +35,7 @@ export interface PlayHubProps {
   onPlayCustom: (setup: CustomSetup, color: Color, level: number) => void;
   savedVariantFriendGame: FriendGame | null;
   onResumeVariantFriend: () => void;
+  onOpenOnline: (id: string) => void;
 }
 
 /** Pick a variant (when there is more than one), read its rules, and play it. */
@@ -121,6 +124,7 @@ export function PlayHub(props: PlayHubProps) {
       </div>
       {props.mode === 'stockfish' && <PlaySetup saved={props.savedGame} onStart={props.onPlay} onResume={props.onResume} />}
       {props.mode === 'friend' && <FriendSetup saved={props.savedFriendGame} onStart={props.onPlayFriend} onResume={props.onResumeFriend} />}
+      {props.mode === 'online' && <OnlineLobby onOpen={props.onOpenOnline} />}
       {props.mode === 'variants' && <Variants {...props} />}
     </>
   );

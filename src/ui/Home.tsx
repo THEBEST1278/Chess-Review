@@ -140,7 +140,7 @@ export function Home(props: Props) {
         <h1>
           Review any game, <span class="accent">move by move</span>.
         </h1>
-        <p class="muted">Stockfish runs in your browser. Nothing is uploaded, no account, no tracking.</p>
+        <p class="muted">Stockfish runs in your browser. Nothing is uploaded, no account needed, no tracking.</p>
 
         <div class="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'games'} class={tab === 'games' ? 'on' : ''} onClick={() => onTab('games')}>

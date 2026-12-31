@@ -4,7 +4,7 @@ Type a Chess.com or Lichess username, pick a game, and get a move-by-move Stockf
 Chess.com-style classifications, Lichess-method accuracy, an eval graph, and arrows.
 You can also try your own moves from any position in a review, or play Stockfish at
 one of eight levels and then review that game.
-No accounts, no backend, no database, no analytics. The only network calls go to
+No accounts needed, no backend, no database, no analytics. The only network calls go to
 `api.chess.com` and `lichess.org` (enforced with a Content-Security-Policy in `index.html`).
 
 ## Run it
@@ -163,6 +163,15 @@ because the build sandbox couldn't reach it.
 Games come from `/api/games/user/{user}` ([docs](https://lichess.org/api)), 40 at a time and
 only normal chess. No login needed. The tests follow the examples in those docs.
 `src/lib/sites.ts` puts both sites behind one interface.
+
+**Playing online** (Play → Online) uses the Board API with an optional Lichess login (OAuth with
+PKCE, `src/lib/lichessAuth.ts`). The token can only play games (`board:play`), is kept in this
+browser's storage and is revoked on log out. Lichess's own rules apply: strangers are paired at 10
+minutes or more, friends can also be challenged to blitz, and there is no bullet. Normal and
+Atomic chess only, since Lichess doesn't know Ply's other variants.
+
+Engine help during a live game is cheating, so Stockfish games and reviews are locked in every
+Ply tab until it ends (`src/ui/liveGame.ts`).
 
 ## Keyboard
 

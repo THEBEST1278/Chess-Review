@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { ANALYSIS_PRESETS, type AnalysisPreset } from '../config/classification';
 import { LITE_ENGINE, loadEngineFlavors, type EngineFlavor } from '../engine/pool';
 import { formatTimeControl, isValidUsername, normalizeUsername, playerColor, SiteError, type SiteGame } from '../lib/games';
+import { isLoginReturn, lichessUser } from '../lib/lichessAuth';
 import { CUSTOM_ID } from '../lib/custom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
 import { secretQueenStart } from '../lib/variantRules';
@@ -10,8 +11,10 @@ import { SITES, siteOfUrl, type SiteId } from '../lib/sites';
 import { load, save } from '../lib/storage';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
+import { clearLive, liveGameId, useLiveGame } from './liveGame';
 import { Home, type Filters, type HomeTab, type ListState } from './Home';
 import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
+import { Online } from './Online';
 import type { PlayMode } from './PlayHub';
 import { Review, type GameSource } from './Review';
 
@@ -62,11 +65,13 @@ function sourceFromPgn(pgn: string, rememberedUsers: string[]): GameSource {
 export function App() {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [filters, setFilters] = useState<Filters>({ time: 'all', result: 'all' });
-  const [tab, setTab] = useState<HomeTab>(() => (/^#(play|friend|variant|playground)$/.test(location.hash) ? 'play' : 'games'));
-  const [playMode, setPlayMode] = useState<PlayMode>(() => (location.hash === '#friend' ? 'friend' : /^#(variant|playground)$/.test(location.hash) ? 'variants' : 'stockfish'));
+  const [tab, setTab] = useState<HomeTab>(() => (isLoginReturn() || /^#(play|friend|variant|playground|online)$/.test(location.hash) ? 'play' : 'games'));
+  const [playMode, setPlayMode] = useState<PlayMode>(() => (isLoginReturn() || location.hash === '#online' ? 'online' : location.hash === '#friend' ? 'friend' : /^#(variant|playground)$/.test(location.hash) ? 'variants' : 'stockfish'));
   const [source, setSource] = useState<GameSource | null>(null);
   const [play, setPlay] = useState<SavedGame | null>(gameForHash);
   const [friend, setFriend] = useState<FriendGame | null>(() => (location.hash === '#friend' ? unfinishedFriendGame() : location.hash === '#playground' ? unfinishedFriendGame(true) : null));
+  const [online, setOnline] = useState<string | null>(() => (location.hash === '#online' && lichessUser() ? liveGameId() : null));
+  const live = useLiveGame();
   const [preset, setPreset] = useState<AnalysisPreset>(() => {
     const p = load<string>('preset', 'standard');
     return p in ANALYSIS_PRESETS ? (p as AnalysisPreset) : 'standard';
@@ -97,9 +102,10 @@ export function App() {
       if (location.hash !== '#review') setSource(null);
       if (!/^#(play|variant)$/.test(location.hash)) setPlay(null);
       if (!/^#(friend|playground)$/.test(location.hash)) setFriend(null);
+      if (location.hash !== '#online') setOnline(null);
     };
     window.addEventListener('popstate', onPop);
-    const stale = location.hash === '#review' || (/^#(play|variant)$/.test(location.hash) && !play) || (/^#(friend|playground)$/.test(location.hash) && !friend);
+    const stale = location.hash === '#review' || (/^#(play|variant)$/.test(location.hash) && !play) || (/^#(friend|playground)$/.test(location.hash) && !friend) || (location.hash === '#online' && !online);
     if (stale) history.replaceState(null, '', location.pathname + location.search);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -161,22 +167,47 @@ export function App() {
 
   useEffect(() => showSite(siteId), []);
 
+  // No engine while a live game is on (it may have been started in another tab).
+  const locked = !!live && !online;
+  useEffect(() => {
+    if (!locked || (!source && !play)) return;
+    setSource(null);
+    setPlay(null);
+    history.replaceState(null, '', location.pathname + location.search);
+  }, [locked]);
+  const refused = () => {
+    if (!liveGameId()) return false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return true;
+  };
+
+  const openOnline = (id: string) => {
+    setTab('play');
+    setPlayMode('online');
+    setOnline(id);
+    history.pushState(null, '', '#online');
+    window.scrollTo(0, 0);
+  };
+
   const open = (s: GameSource) => {
+    if (refused()) return;
     setSource(s);
     history.pushState(null, '', '#review');
     window.scrollTo(0, 0);
   };
 
   const back = () => {
-    if (/^#(review|play|friend|variant|playground)$/.test(location.hash)) history.back();
+    if (/^#(review|play|friend|variant|playground|online)$/.test(location.hash)) history.back();
     else {
       setSource(null);
       setPlay(null);
       setFriend(null);
+      setOnline(null);
     }
   };
 
   const startPlay = (g: SavedGame) => {
+    if (refused()) return;
     save(g.variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, g);
     setTab('play'); // so Back from the game (or its review) lands on the Play tab
     setPlay(g);
@@ -196,6 +227,7 @@ export function App() {
   const reviewPlayed = (s: GameSource) => {
     setPlay(null);
     setFriend(null);
+    setOnline(null);
     setSource(s);
     history.replaceState(null, '', '#review');
     window.scrollTo(0, 0);
@@ -204,7 +236,7 @@ export function App() {
   return (
     <div class="app">
       <header class="topbar">
-        <button class="brand" onClick={() => (source || play || friend) && back()} aria-label="Ply home">
+        <button class="brand" onClick={() => (source || play || friend || online) && back()} aria-label="Ply home">
           <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
             <rect x="2" y="2" width="28" height="28" rx="8" class="brand-tile" />
             <path d="M9 22.5h14M11 22.5l1.6-7.5h6.8l1.6 7.5M12.4 15c-1.4-1-2-2.4-2-3.7 0-2.6 2.5-4.3 5.6-4.3s5.6 1.7 5.6 4.3c0 1.3-.6 2.7-2 3.7" class="brand-mark" />
@@ -219,7 +251,19 @@ export function App() {
       </header>
 
       <main>
-        {source ? (
+        {locked && (
+          <div class="notice live-notice" role="status">
+            <span>
+              <strong>Your Lichess game is still going.</strong> Stockfish and reviews are off until it ends, to keep things fair.
+            </span>
+            <button class="btn btn-primary" onClick={() => (lichessUser() ? openOnline(live) : clearLive(live))}>
+              {lichessUser() ? 'Back to the game' : 'Dismiss'}
+            </button>
+          </div>
+        )}
+        {online ? (
+          <Online key={online} id={online} onReview={(g) => reviewPlayed(sourceFromSite(g, lichessUser()?.name ?? ''))} onExit={back} />
+        ) : source ? (
           <Review
             key={source.id}
             source={source}
@@ -291,6 +335,7 @@ export function App() {
                 const g = unfinishedFriendGame(true);
                 if (g) startFriend(g);
               },
+              onOpenOnline: openOnline,
               savedFriendGame: tab === 'play' && playMode === 'friend' ? unfinishedFriendGame() : null,
               onPlayFriend: (white, black, autoFlip, rules) => startFriend({ white, black, autoFlip, ...rules, moves: [], ended: null, startedAt: Date.now() }),
               onResumeFriend: () => {
