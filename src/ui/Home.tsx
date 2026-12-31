@@ -12,12 +12,14 @@ import { parseGame, PgnError } from '../lib/pgn';
 import { SITES, type More, type Site, type SiteId } from '../lib/sites';
 import type { EngineFlavor } from '../engine/pool';
 import { load } from '../lib/storage';
+import { Dashboard } from './Dashboard';
 import { PlayHub, type PlayHubProps } from './PlayHub';
 import type { TrainSession } from './train/Train';
 import { Stats } from './Stats';
 import { TrainHub } from './train/TrainHub';
 
-export type HomeTab = 'games' | 'pgn' | 'play' | 'train' | 'stats';
+export const HOME_TABS = ['home', 'play', 'train', 'games', 'stats'] as const;
+export type HomeTab = (typeof HOME_TABS)[number];
 
 export interface ListState {
   username: string;
@@ -52,7 +54,16 @@ interface Props {
   playHub: PlayHubProps;
   onTrain: (s: TrainSession) => void;
   flavor: EngineFlavor;
+  onApp: () => void;
+  appLabel: string;
 }
+
+const TITLES: Record<Exclude<HomeTab, 'home'>, [string, string]> = {
+  play: ['Play', 'Stockfish, a friend, or someone online.'],
+  train: ['Train', 'A little every day goes a long way.'],
+  games: ['Games', 'Review any game, move by move.'],
+  stats: ['Stats', 'How your games are going.'],
+};
 
 const TIME_LABELS: Record<TimeClass, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', daily: 'Daily' };
 const RESULT_LABELS: Record<Outcome, string> = { win: 'Wins', loss: 'Losses', draw: 'Draws' };
@@ -73,7 +84,7 @@ export function TimeIcon({ tc }: { tc: TimeClass }) {
   );
 }
 
-function GameCard({ game, username, onOpen }: { game: SiteGame; username: string; onOpen: () => void }) {
+export function GameCard({ game, username, onOpen }: { game: SiteGame; username: string; onOpen: () => void }) {
   const color = playerColor(game, username) ?? 'w';
   const me = color === 'w' ? game.white : game.black;
   const opp = color === 'w' ? game.black : game.white;
@@ -120,6 +131,7 @@ function Chip<T extends string>({ value, current, label, count, onPick }: { valu
 export function Home(props: Props) {
   const { list, filters, onFilters, tab, onTab, site } = props;
   const [input, setInput] = useState(() => load(site.userKey, ''));
+  const [pasting, setPasting] = useState(false);
   const [pgn, setPgn] = useState('');
   const [pgnError, setPgnError] = useState<string | null>(null);
 
@@ -140,42 +152,28 @@ export function Home(props: Props) {
     }
   };
 
+  if (tab === 'home') {
+    return <Dashboard list={list} hub={props.playHub} onTab={onTab} onTrain={props.onTrain} onOpenGame={props.onOpenGame} onApp={props.onApp} appLabel={props.appLabel} />;
+  }
   return (
     <div class="home">
-      <section class="hero">
-        <h1>
-          Review any game, <span class="accent">move by move</span>.
-        </h1>
-        <p class="muted">Stockfish runs in your browser. Nothing is uploaded, no account needed, no tracking.</p>
-
-        <div class="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'games'} class={tab === 'games' ? 'on' : ''} onClick={() => onTab('games')}>
-            Your games
-          </button>
-          <button role="tab" aria-selected={tab === 'pgn'} class={tab === 'pgn' ? 'on' : ''} onClick={() => onTab('pgn')}>
-            <span class="tab-more">Paste </span>PGN
-          </button>
-          <button role="tab" aria-selected={tab === 'play'} class={tab === 'play' ? 'on' : ''} onClick={() => onTab('play')}>
-            Play
-          </button>
-          <button role="tab" aria-selected={tab === 'train'} class={tab === 'train' ? 'on' : ''} onClick={() => onTab('train')}>
-            Train
-          </button>
-          <button role="tab" aria-selected={tab === 'stats'} class={tab === 'stats' ? 'on' : ''} onClick={() => onTab('stats')}>
-            Stats
-          </button>
-        </div>
+      <section class="page">
+        <header class="page-head">
+          <h1>{TITLES[tab][0]}</h1>
+          <p class="muted">{TITLES[tab][1]}</p>
+        </header>
 
         {tab === 'games' && (
-          <div class="seg sites" role="radiogroup" aria-label="Site">
+          <div class="seg sites" role="radiogroup" aria-label="Where the game is">
             {Object.values(SITES).map((x) => (
               <button
                 key={x.id}
                 type="button"
                 role="radio"
-                aria-checked={x === site}
-                class={x === site ? 'on' : ''}
+                aria-checked={!pasting && x === site}
+                class={!pasting && x === site ? 'on' : ''}
                 onClick={() => {
+                  setPasting(false);
                   if (x === site) return;
                   setInput(load(x.userKey, ''));
                   props.onSite(x.id);
@@ -184,9 +182,12 @@ export function Home(props: Props) {
                 {x.name}
               </button>
             ))}
+            <button type="button" role="radio" aria-checked={pasting} class={pasting ? 'on' : ''} onClick={() => setPasting(true)}>
+              Paste PGN
+            </button>
           </div>
         )}
-        {tab === 'games' ? (
+        {tab === 'games' && !pasting ? (
           <form
             class="search"
             onSubmit={(e) => {
@@ -235,7 +236,7 @@ export function Home(props: Props) {
         )}
       </section>
 
-      {tab === 'games' && (
+      {tab === 'games' && !pasting && (
         <section class="list">
           {list.error && (
             <div class="notice error-notice" role="alert">

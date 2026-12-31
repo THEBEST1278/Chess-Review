@@ -6,6 +6,7 @@ import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './styles/app.css';
 import './styles/board.css';
+import './styles/home.css';
 import { App } from './ui/App';
 import { initBoardPrefs } from './ui/boardPrefs';
 import { initInstall } from './ui/install';

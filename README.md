@@ -206,7 +206,7 @@ Training is locked while an online game is on, like the engine.
 - **Offline**: every build writes a service worker, `sw.js`, with a list of all files and their hashes
   (`scripts/offline-plugin.ts`, `scripts/service-worker.js`). It keeps a copy of the site (about 6 MB; not the optional
   full-strength engine) on the device. The page itself is always asked for online first, so a refresh gets the newest version.
-- **Backup**: "Install the app · Back up" at the bottom of the home screen saves everything kept in the browser to a JSON file, and
+- **Backup**: "Install, backup and credits" at the end of the home screen saves everything kept in the browser to a JSON file, and
   loads it again (`src/lib/backup.ts`). The Lichess login is left out. A new `localStorage` key has to be added to the list there.
 
 ## Stats and sounds

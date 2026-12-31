@@ -65,6 +65,13 @@ const ROWS: [string, (s: Summary) => string][] = [
   ['Opening lines', (s) => String(s.lines)],
 ];
 
+export const Credits = () => (
+  <>
+    Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> and <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">Fairy-Stockfish</a> (GPL-3.0) · Openings:{' '}
+    <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Puzzles: <a href="https://database.lichess.org/#puzzles">Lichess</a> (CC0) · Games: Chess.com and Lichess public APIs
+  </>
+);
+
 export function AppPanel({ onClose }: { onClose: () => void }) {
   const { offline, canPrompt, installed } = useInstall();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -230,6 +237,14 @@ export function AppPanel({ onClose }: { onClose: () => void }) {
               </div>
             )}
             <p class="muted">{last ? `Last backup: ${day(last)}. ` : ''}Your Lichess login is not in the file, so you log in again on a new device.</p>
+          </section>
+
+          <section>
+            <h3>About Ply</h3>
+            <p>Everything runs in your browser. Nothing is uploaded, and there is no account and no tracking.</p>
+            <p class="muted">
+              <Credits />
+            </p>
           </section>
         </div>
       </div>

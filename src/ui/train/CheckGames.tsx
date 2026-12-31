@@ -71,7 +71,7 @@ export function CheckGames({ label, flavor, onBusy, onDone }: { label: string; f
           ))}
         </div>
       ) : (
-        <span class="muted">Look yourself up under Your games first.</span>
+        <span class="muted">Look yourself up under Games first.</span>
       )}
       {note && (
         <span class="muted" role="status">

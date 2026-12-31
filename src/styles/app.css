@@ -340,50 +340,10 @@ main {
   gap: 28px;
 }
 
-.hero {
-  max-width: 720px;
-  margin: 28px auto 0;
-  text-align: center;
-  width: 100%;
-}
-.hero h1 {
-  font-size: clamp(30px, 5vw, 46px);
-  line-height: 1.08;
-  letter-spacing: -0.035em;
-  margin: 0 0 10px;
-  font-weight: 800;
-}
 .accent {
   color: var(--accent);
 }
-.hero > p {
-  margin: 0 0 26px;
-}
 
-.tabs {
-  display: inline-flex;
-  padding: 4px;
-  gap: 4px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  margin-bottom: 14px;
-}
-.tabs button {
-  border: 0;
-  background: transparent;
-  color: var(--text-2);
-  padding: 8px 16px;
-  border-radius: 9px;
-  font-weight: 700;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background 0.15s var(--ease), color 0.15s;
-}
-.tabs button.on {
-  background: var(--surface-3);
-  color: var(--text);
-}
 
 .search {
   display: flex;
@@ -1414,9 +1374,6 @@ main {
   html,
   body {
     font-size: 14px;
-  }
-  .hero {
-    margin-top: 8px;
   }
   .search {
     padding-left: 12px;
@@ -2717,12 +2674,6 @@ main {
   margin: 0;
   padding: 0;
 }
-@media (max-width: 640px) {
-  .tabs button {
-    padding: 8px 10px;
-    white-space: nowrap;
-  }
-}
 .train-stats {
   display: flex;
   justify-content: center;
@@ -3141,17 +3092,6 @@ main {
 .stats-loss {
   background: var(--loss);
 }
-@media (max-width: 480px) {
-  .tab-more {
-    display: none;
-  }
-}
-@media (max-width: 370px) {
-  .tabs button {
-    padding: 8px 7px;
-    font-size: 13px;
-  }
-}
 
 /* ---------- opponents with a personality ---------- */
 
@@ -3281,10 +3221,6 @@ main {
 
 /* ---------- app and backup ---------- */
 
-.footer .app-button {
-  display: flex;
-  margin: 0 auto 18px;
-}
 .restored-notice {
   display: flex;
   align-items: center;

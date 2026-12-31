@@ -9,14 +9,15 @@ import { secretQueenStart } from '../lib/variantRules';
 import { variantById } from '../config/variants';
 import { SITES, siteOfUrl, type SiteId } from '../lib/sites';
 import { load, save } from '../lib/storage';
-import { AppPanel, justRestored } from './AppPanel';
+import { AppPanel, Credits, justRestored } from './AppPanel';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { useInstall } from './install';
 import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
 import { clearLive, liveGameId, useLiveGame } from './liveGame';
 import { sourceFromSite } from './gameSource';
 import { MuteButton } from './MuteButton';
-import { Home, type Filters, type HomeTab, type ListState } from './Home';
+import { Nav } from './Nav';
+import { Home, HOME_TABS, type Filters, type HomeTab, type ListState } from './Home';
 import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
 import { Online } from './Online';
 import type { PlayMode } from './PlayHub';
@@ -32,6 +33,15 @@ function unfinishedGame(key: string): SavedGame | null {
 /** The game a '#play' or '#variant' address should resume. */
 const gameForHash = () =>
   location.hash === '#play' ? unfinishedGame(SAVED_GAME_KEY) : location.hash === '#variant' ? unfinishedGame(SAVED_VARIANT_KEY) : null;
+
+const TAB_KEY = 'ply-tab';
+function lastTab(): HomeTab {
+  try {
+    return HOME_TABS.find((t) => t === sessionStorage.getItem(TAB_KEY)) ?? 'home';
+  } catch {
+    return 'home';
+  }
+}
 
 const EMPTY_LIST: ListState = { username: '', games: [], variants: 0, since: '', next: null, loading: false, error: null };
 
@@ -57,7 +67,19 @@ function sourceFromPgn(pgn: string, rememberedUsers: string[]): GameSource {
 export function App() {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [filters, setFilters] = useState<Filters>({ time: 'all', result: 'all' });
-  const [tab, setTab] = useState<HomeTab>(() => (isLoginReturn() || /^#(play|friend|variant|playground|online)$/.test(location.hash) ? 'play' : location.hash === '#train' ? 'train' : 'games'));
+  const [tab, setTab] = useState<HomeTab>(() => (isLoginReturn() || /^#(play|friend|variant|playground|online)$/.test(location.hash) ? 'play' : location.hash === '#train' ? 'train' : lastTab()));
+  // A refresh stays on the same tab.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(TAB_KEY, tab);
+    } catch {
+      /* then it starts at Home */
+    }
+  }, [tab]);
+  const showTab = (t: HomeTab) => {
+    setTab(t);
+    window.scrollTo(0, 0);
+  };
   const [playMode, setPlayMode] = useState<PlayMode>(() => (isLoginReturn() || location.hash === '#online' ? 'online' : location.hash === '#friend' ? 'friend' : /^#(variant|playground)$/.test(location.hash) ? 'variants' : 'stockfish'));
   const [source, setSource] = useState<GameSource | null>(null);
   const [play, setPlay] = useState<SavedGame | null>(gameForHash);
@@ -213,7 +235,7 @@ export function App() {
   const startPlay = (g: SavedGame) => {
     if (refused()) return;
     save(g.variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, g);
-    setTab('play'); // so Back from the game (or its review) lands on the Play tab
+    if (tab !== 'home') setTab('play'); // so Back from the game (or its review) lands where it was started
     setPlay(g);
     history.pushState(null, '', g.variant ? '#variant' : '#play');
     window.scrollTo(0, 0);
@@ -222,7 +244,7 @@ export function App() {
   const startTrain = (s: TrainSession) => {
     if (refused()) return;
     saveSession(s);
-    if (!source) setTab('train');
+    if (!source && tab !== 'home') setTab('train');
     if (!train) history.pushState(null, '', '#train');
     setTrain(s);
     window.scrollTo(0, 0);
@@ -246,16 +268,17 @@ export function App() {
     window.scrollTo(0, 0);
   };
 
+  const appLabel = installed ? 'Backup and credits' : 'Install, backup and credits';
   return (
-    <div class={`app ${source || play || friend || online || train ? 'app-game' : ''}`}>
+    <div class={`app ${atHome ? 'app-home' : 'app-game'}`}>
       <header class="topbar">
-        <button class="brand" onClick={() => (source || play || friend || online || train) && back()} aria-label="Ply home">
+        <button class="brand" onClick={() => (atHome ? showTab('home') : back())} aria-label="Ply home">
           <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
             <rect x="2" y="2" width="28" height="28" rx="8" class="brand-tile" />
             <path d="M9 22.5h14M11 22.5l1.6-7.5h6.8l1.6 7.5M12.4 15c-1.4-1-2-2.4-2-3.7 0-2.6 2.5-4.3 5.6-4.3s5.6 1.7 5.6 4.3c0 1.3-.6 2.7-2 3.7" class="brand-mark" />
           </svg>
           <span class="brand-name">Ply</span>
-          <span class="brand-tag">game review</span>
+          <span class="brand-tag">chess</span>
         </button>
         <div class="topbar-right">
           <span class="topbar-note">Runs locally · Stockfish 19</span>
@@ -264,6 +287,7 @@ export function App() {
         </div>
       </header>
 
+      {atHome && <Nav tab={tab} onTab={showTab} onApp={() => setAppOpen(true)} appLabel={appLabel} />}
       <main>
         {restored && atHome && (
           <div class="notice restored-notice" role="status">
@@ -337,19 +361,21 @@ export function App() {
             onOpenGame={(g) => open(sourceFromSite(g, list.username))}
             onOpenPgn={(pgn) => open(sourceFromPgn(pgn, Object.values(SITES).map((x) => load<string>(x.userKey, ''))))}
             tab={tab}
-            onTab={setTab}
+            onTab={showTab}
+            onApp={() => setAppOpen(true)}
+            appLabel={appLabel}
             onTrain={startTrain}
             flavor={flavor}
             playHub={{
               mode: playMode,
               onMode: setPlayMode,
-              savedGame: tab === 'play' && playMode === 'stockfish' ? unfinishedGame(SAVED_GAME_KEY) : null,
+              savedGame: (tab === 'home' || (tab === 'play' && playMode === 'stockfish')) ? unfinishedGame(SAVED_GAME_KEY) : null,
               onPlay: (color, level, persona) => startPlay({ color, level, persona, moves: [], resigned: false, startedAt: Date.now() }),
               onResume: () => {
                 const g = unfinishedGame(SAVED_GAME_KEY);
                 if (g) startPlay(g);
               },
-              savedVariantGame: tab === 'play' && playMode === 'variants' ? unfinishedGame(SAVED_VARIANT_KEY) : null,
+              savedVariantGame: (tab === 'home' || (tab === 'play' && playMode === 'variants')) ? unfinishedGame(SAVED_VARIANT_KEY) : null,
               onPlayVariant: (variant, color, level) => startPlay({
                   variant,
                   startFen: variantById(variant)?.secretQueen ? secretQueenStart(Math.random) : undefined,
@@ -364,13 +390,13 @@ export function App() {
                 if (g) startPlay(g);
               },
               onPlayCustom: (custom, color, level) => startPlay({ variant: CUSTOM_ID, custom, color, level, moves: [], resigned: false, startedAt: Date.now() }),
-              savedVariantFriendGame: tab === 'play' && playMode === 'variants' ? unfinishedFriendGame(true) : null,
+              savedVariantFriendGame: (tab === 'home' || (tab === 'play' && playMode === 'variants')) ? unfinishedFriendGame(true) : null,
               onResumeVariantFriend: () => {
                 const g = unfinishedFriendGame(true);
                 if (g) startFriend(g);
               },
               onOpenOnline: openOnline,
-              savedFriendGame: tab === 'play' && playMode === 'friend' ? unfinishedFriendGame() : null,
+              savedFriendGame: (tab === 'home' || (tab === 'play' && playMode === 'friend')) ? unfinishedFriendGame() : null,
               onPlayFriend: (white, black, autoFlip, rules) => startFriend({ white, black, autoFlip, ...rules, moves: [], ended: null, startedAt: Date.now() }),
               onResumeFriend: () => {
                 const g = unfinishedFriendGame();
@@ -385,15 +411,11 @@ export function App() {
 
       {appOpen && <AppPanel onClose={() => setAppOpen(false)} />}
 
-      <footer class="footer muted">
-        {atHome && (
-          <button type="button" class="btn app-button" onClick={() => setAppOpen(true)}>
-            {installed ? 'Back up your progress' : 'Install the app · Back up'}
-          </button>
-        )}
-        Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> and <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">Fairy-Stockfish</a> (GPL-3.0) · Openings:{' '}
-        <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Puzzles: <a href="https://database.lichess.org/#puzzles">Lichess</a> (CC0) · Games: Chess.com and Lichess public APIs
-      </footer>
+      {!atHome && (
+        <footer class="footer muted">
+          <Credits />
+        </footer>
+      )}
     </div>
   );
 }
