@@ -19,10 +19,10 @@ export const MAX_BACKUP_BYTES = 12_000_000;
  * `liveGame` (what keeps Stockfish shut during an online game).
  */
 const KINDS = {
-  text: ['site', 'lastUsername', 'lastLichessUsername', 'preset', 'engine', 'customAgainst', 'playColor', 'playPersona', 'variantPick', 'statsPlayer', 'mistakePlayer', 'trainMode'],
+  text: ['site', 'lastUsername', 'lastLichessUsername', 'preset', 'engine', 'customAgainst', 'playColor', 'playPersona', 'variantPick', 'statsPlayer', 'gamesFrom', 'mistakePlayer', 'trainMode'],
   number: ['playLevel', 'personaCounted', 'pathSeen', 'clockMinutes'],
   flag: ['hideChat', 'exploreReplies', 'friendAutoFlip', 'playByLevel', 'playAnyone'],
-  list: ['mistakes', 'gamesLookedAt', 'gameStats', 'ownLines', 'endgamesDone'],
+  list: ['mistakes', 'gamesLookedAt', 'gameStats', 'plyGames', 'ownLines', 'endgamesDone'],
   object: ['boardPrefs', 'puzzles', 'drillCards', 'puzzleRush', 'personaWins', 'daily', 'trainSession', 'playGame', 'variantGame', 'friendGame', 'customFriendGame', 'customSetup', 'onlinePick', 'friendNames'],
 } as const;
 type Kind = keyof typeof KINDS;

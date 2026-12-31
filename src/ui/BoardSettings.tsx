@@ -176,6 +176,8 @@ export function BoardSettings({ onClose }: { onClose: () => void }) {
                 <Toggle k="evalBar" label="Evaluation bar" hint="In reviews" />
                 <Toggle k="sounds" label="Sounds" hint="Moves, checks, puzzles" />
                 <Toggle k="premoves" label="Premoves" hint="Queue a move while Stockfish thinks" />
+                <Toggle k="confirmMoves" label="Confirm moves" hint="In games, tap ✓ before a move counts" />
+                <Toggle k="autoQueen" label="Always promote to a queen" hint="In games, without asking" />
               </div>
               <div class="settings-row">
                 <span>Piece animation</span>

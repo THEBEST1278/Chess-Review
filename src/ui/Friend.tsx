@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { timeoutResult, type GameClock } from '../lib/clock';
 import { playableWithFriend } from '../config/variants';
 import { isSetup, variantOf, type CustomSetup } from '../lib/custom';
-import { gameFingerprint, parseGame } from '../lib/pgn';
-import { agreedDraw, appendUserMove, buildFriendPgn, describeFriendResult, resignation, type PlayResult } from '../lib/play';
+import { agreedDraw, appendUserMove, describeFriendResult, resignation, type PlayResult } from '../lib/play';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
+import { useAwake } from './awake';
 import { Board } from './Board';
+import { CopyGame } from './CopyGame';
+import { friendSource } from './gameSource';
 import { ClockFace, useGameClock } from './clock';
 import { countGame } from './daily';
 import { openBoardSettings } from './BoardSettings';
@@ -35,7 +37,7 @@ export interface FriendGame {
   custom?: CustomSetup;
 }
 
-const FRIEND_GAME_KEY = 'friendGame';
+export const FRIEND_GAME_KEY = 'friendGame';
 /** One slot for all variants, the playground included (which came first, hence the name). */
 const VARIANT_FRIEND_GAME_KEY = 'customFriendGame';
 /** Long enough to see the move land before the board turns around. */
@@ -45,7 +47,7 @@ const FLIP_DELAY_MS = 450;
 export const isVariantGame = (g: FriendGame) => !!g.variant || !!g.custom;
 export const saveFriendGame = (g: FriendGame) => save(isVariantGame(g) ? VARIANT_FRIEND_GAME_KEY : FRIEND_GAME_KEY, g);
 
-function resultOf(played: PlayResult | null, ended: FriendGame['ended'], fen: string): PlayResult | null {
+export function friendResult(played: PlayResult | null, ended: FriendGame['ended'], fen: string): PlayResult | null {
   if (ended) return ended.by === 'draw' ? agreedDraw() : ended.by === 'time' ? timeoutResult(fen, ended.color) : resignation(ended.color);
   return played;
 }
@@ -68,9 +70,11 @@ interface Props {
   initial: FriendGame;
   onReview: (source: GameSource) => void;
   onNewGame: () => void;
+  /** The same game again, from the start. */
+  onRematch: () => void;
 }
 
-export function Friend({ initial, onReview, onNewGame }: Props) {
+export function Friend({ initial, onReview, onNewGame, onRematch }: Props) {
   const [moves, setMoves] = useState(initial.moves);
   const [ended, setEnded] = useState(initial.ended);
   const [autoFlip, setAutoFlip] = useState(initial.autoFlip);
@@ -82,7 +86,8 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
   const { fen, plies, turn, variantGame } = view;
   const { landed, meteor, show } = useLanding(variantGame, moves);
   const toMove = turn === 'w' ? 'white' : 'black';
-  const result = resultOf(view.result, ended, fen);
+  const result = friendResult(view.result, ended, fen);
+  useAwake(!result, moves.length);
   const last = plies[plies.length - 1];
   // A finished game with its own rules can't go to the review, so it is replayed here.
   const canReplay = !!variant && !!result && plies.length > 0;
@@ -120,11 +125,8 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const review = () => {
-    const pgn = buildFriendPgn({ moves, names, result, date: new Date(initial.startedAt) });
-    const date = new Date(initial.startedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    onReview({ id: gameFingerprint(parseGame(pgn)), pgn, white: { name: names.w }, black: { name: names.b }, subtitle: `In person · ${date}` });
-  };
+  const source = () => friendSource({ moves, names, result, startedAt: initial.startedAt });
+  const review = () => onReview(source());
 
   const bar = (c: Color) => (
     <div class={`play-player friend-player ${!result && turn === c ? 'to-move' : ''}`}>
@@ -164,6 +166,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
               color: result || landed ? undefined : toMove,
               dests: result || landed ? new Map() : view.dests,
               isPromotion: view.isPromotion,
+              game: true,
               onMove: (uci) => {
                 if (ended) return;
                 setConfirm(null);
@@ -192,6 +195,9 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
                     Review this game
                   </button>
                 )}
+                <button class="btn" onClick={onRematch}>
+                  Rematch
+                </button>
                 <button class="btn" onClick={onNewGame}>
                   New game
                 </button>
@@ -262,6 +268,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
           <button class="btn" onClick={openBoardSettings}>
             Board
           </button>
+          {!variant && <CopyGame disabled={!moves.length} pgn={() => source().pgn} />}
           {!result && (
             <button class="btn btn-ghost" onClick={onNewGame}>
               New game

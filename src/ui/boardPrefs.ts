@@ -72,6 +72,10 @@ export interface BoardPrefs {
   badges: boolean;
   animation: AnimationSpeed;
   premoves: boolean;
+  /** In games, a move waits for a ✓. */
+  confirmMoves: boolean;
+  /** In games, pawns become queens without asking. */
+  autoQueen: boolean;
   sounds: boolean;
 }
 
@@ -90,6 +94,8 @@ export const DEFAULT_PREFS: BoardPrefs = {
   badges: true,
   animation: 'normal',
   premoves: true,
+  confirmMoves: false,
+  autoQueen: false,
   sounds: true,
 };
 
@@ -115,6 +121,8 @@ export function sanitize(raw: unknown): BoardPrefs {
     evalBar: bool('evalBar'),
     badges: bool('badges'),
     premoves: bool('premoves'),
+    confirmMoves: bool('confirmMoves'),
+    autoQueen: bool('autoQueen'),
     sounds: bool('sounds'),
     animation: (['off', 'fast', 'normal', 'slow'] as const).includes(r.animation as AnimationSpeed) ? (r.animation as AnimationSpeed) : DEFAULT_PREFS.animation,
   };

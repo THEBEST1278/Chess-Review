@@ -191,6 +191,12 @@ The ladder is drawn as a road (`src/lib/path.ts`, `src/ui/LadderPath.tsx`) that 
 Normal games against Stockfish, the characters or a friend can have 3, 5 or 10 minutes a side (`src/lib/clock.ts`). The first
 move is free, the clock stops while the game is off screen, and each character spends time at its own pace.
 
+## Past games
+
+Normal games against Stockfish, the characters or a friend are kept in this browser (`src/lib/history.ts`), the latest 500, and
+listed under Games → In Ply with your record against each opponent. A game moves there when it ends, or when a new one replaces it
+after at least five moves. Variants are not kept.
+
 ## Daily goal
 
 The home screen keeps a small goal for each day (`src/lib/daily.ts`), such as 5 puzzles or 1 game, and counts the days in a row.
@@ -251,7 +257,7 @@ board editor stays flat, and so does the board on browsers without WebGL.
 The gear button (top bar, next to the board controls, or **Board** during a game) opens the
 board settings: 10 color themes plus custom colors, 9 piece sets, and view options
 (coordinates, legal-move dots, last-move highlight, best-move arrows, move badges, eval
-bar, animation speed). Choices are saved in the browser. Themes and piece sets live in
+bar, animation speed). For games there are also Confirm moves (a ✓ before a move counts) and Always promote to a queen. Choices are saved in the browser. Themes and piece sets live in
 `src/ui/boardPrefs.ts`.
 
 Piece sets in `public/pieces/` come from [lichess-org/lila](https://github.com/lichess-org/lila)

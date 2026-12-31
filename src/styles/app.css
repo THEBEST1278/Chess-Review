@@ -2415,6 +2415,15 @@ main {
 .sites {
   margin: 0 0 12px;
 }
+.sites button {
+  white-space: nowrap;
+}
+@media (max-width: 360px) {
+  .sites button {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+}
 .tc-classical {
   color: #8fb8a8;
 }
@@ -3613,4 +3622,63 @@ span.road-end {
   display: block;
   font-weight: 400;
   color: var(--text-2);
+}
+
+/* ---------- games played in Ply ---------- */
+
+.past {
+  width: 100%;
+}
+.past-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 4px 0 14px;
+}
+.past-head .select {
+  max-width: 100%;
+}
+.past-score {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.past-won {
+  color: #7fd685;
+}
+.past-lost {
+  color: #f2857e;
+}
+.past-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+/* ---------- confirm a move ---------- */
+
+.confirm-move {
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: 2.5%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 7px;
+  border-radius: 16px;
+  background: rgba(16, 19, 24, 0.92);
+  border: 1px solid var(--gold);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.confirm-top {
+  bottom: auto;
+  top: 2.5%;
+}
+.confirm-move .btn {
+  width: 64px;
+  min-height: 44px;
+  justify-content: center;
+  font-size: 19px;
 }

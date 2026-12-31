@@ -10,8 +10,8 @@ import { pickBotMove } from '../lib/botpick';
 import { isBeaten, isOpen, nextRival, rematchesOpen } from '../lib/ladder';
 import { addWin, moodOf, pickPersonaMove, situation, type Trophies } from '../lib/persona';
 import { foggedSan, foggedView, guessPosition, vote } from '../lib/fog';
-import { appendUserMove, botName, buildPlayPgn, describeResult, resignation } from '../lib/play';
-import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
+import { appendUserMove, describeResult, resignation, type PlayResult } from '../lib/play';
+import type { Ply } from '../lib/pgn';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { searchWithSnails, snailPlan } from '../lib/snail';
@@ -19,9 +19,12 @@ import { disguise, parseFen, squareName, toFen } from '../lib/variantRules';
 import { Captured } from './Captured';
 import { foggedMaterial, materialOf } from '../lib/captured';
 import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, START, useLanding, useReplay, viewGame, withLuck } from './variantView';
+import { useAwake } from './awake';
 import { Board } from './Board';
 import { ClockFace, useGameClock } from './clock';
+import { CopyGame } from './CopyGame';
 import { countGame } from './daily';
+import { playedSource } from './gameSource';
 import { MoveList } from './MoveList';
 import { LadderPath } from './LadderPath';
 import { PersonaFace } from './PersonaFace';
@@ -62,6 +65,13 @@ interface Props {
   onNewGame: () => void;
   /** Straight on to the next character. */
   onNext: (persona: string) => void;
+  /** The same game again, from the start. */
+  onRematch: () => void;
+}
+
+/** How a saved game ended, if it did. */
+export function playResult(g: Pick<SavedGame, 'resigned' | 'timeout' | 'color'>, view: { result: PlayResult | null; fen: string }): PlayResult | null {
+  return g.resigned ? resignation(g.color) : g.timeout ? timeoutResult(view.fen, g.timeout) : view.result;
 }
 
 export const loadTrophies = () => load<Trophies>(TROPHIES_KEY, {});
@@ -96,7 +106,7 @@ export function isUnfinished(g: SavedGame | null): g is SavedGame {
   }
 }
 
-export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
+export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }: Props) {
   const [moves, setMoves] = useState<string[]>(initial.moves);
   const [resigned, setResigned] = useState(initial.resigned);
   const [flagged, setFlagged] = useState<Color | undefined>(initial.timeout);
@@ -120,7 +130,8 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
   const view = useMemo(() => viewGame(moves, variant, initial.startFen), [moves]);
   const { fen, plies, turn, variantGame } = view;
   const { landed, meteor, show } = useLanding(variantGame, moves);
-  const result = resigned ? resignation(you) : flagged ? timeoutResult(fen, flagged) : view.result;
+  const result = playResult({ resigned, timeout: flagged, color: you }, view);
+  useAwake(!result, moves.length);
   const last = plies[plies.length - 1];
   // After a variant game, step through it with nothing hidden (0 = the start).
   const canReplay = !!variant && !!result && plies.length > 0;
@@ -243,18 +254,8 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
     resetReplay();
   };
 
-  const review = () => {
-    const pgn = buildPlayPgn({ moves, userColor: you, level, persona: persona?.name, result });
-    const date = new Date(initial.startedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    onReview({
-      id: gameFingerprint(parseGame(pgn)),
-      pgn,
-      white: { name: you === 'w' ? 'You' : (persona?.name ?? botName(level)) },
-      black: { name: you === 'b' ? 'You' : (persona?.name ?? botName(level)) },
-      userColor: you,
-      subtitle: persona ? `vs ${persona.name} (${persona.title}) · ${date}` : `vs Stockfish · Level ${level.level} (${level.name}) · ${date}`,
-    });
-  };
+  const source = () => playedSource({ moves, result, startedAt: initial.startedAt, color: you, level: initial.level, persona: persona?.id });
+  const review = () => onReview(source());
 
   // From the position alone: the 'thinking' flag clears a render after Stockfish's move lands, and a premove must fire on that first render.
   const yourTurn = !result && turn === you;
@@ -345,6 +346,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
               color: result ? undefined : boardColor,
               dests: yourTurn && !landed ? view.dests : new Map(),
               premove: true,
+              game: true,
               premoveReset,
               isPromotion: view.isPromotion,
               onMove: (uci) => {
@@ -404,6 +406,9 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
                     {variant.fog ? 'Replay without fog' : 'Replay'}
                   </button>
                 )}
+                <button class="btn" onClick={onRematch}>
+                  Rematch
+                </button>
                 <button class={`btn ${variant && !canReplay ? 'btn-primary' : ''}`} onClick={onNewGame}>
                   New game
                 </button>
@@ -456,6 +461,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
           <button class="btn" onClick={openBoardSettings}>
             Board
           </button>
+          {!variant && <CopyGame disabled={!moves.length} pgn={() => source().pgn} />}
           {!result && (
             <button class="btn btn-ghost" onClick={onNewGame}>
               New game

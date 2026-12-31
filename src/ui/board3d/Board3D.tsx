@@ -2,7 +2,7 @@
 import type { Key } from '@lichess-org/chessground/types';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Badge } from '../Badge';
-import { kingSquare, piecesOf, premoveDests, PROMOTIONS, type BoardProps } from '../Board';
+import { kingSquare, piecesOf, premoveDests, PROMOTIONS, queensItself, type BoardProps } from '../Board';
 import { ANIMATION_MS, boardColors, useBoardPrefs } from '../boardPrefs';
 import { PromotionPicker } from '../PromotionPicker';
 import { CLASS_COLORS } from '../theme';
@@ -13,7 +13,7 @@ import { BoardScene, type Mark, type Piece3D } from './scene';
 const METEOR_FALL_MS = 700;
 
 export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void }) {
-  const { fen, orientation, lastMove, classification, arrows, inCheck, mate, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails } = props;
+  const { fen, orientation, lastMove, classification, arrows, inCheck, mate, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails, overlay } = props;
   const prefs = useBoardPrefs();
   const el = useRef<HTMLDivElement>(null);
   const badge = useRef<HTMLDivElement>(null);
@@ -35,7 +35,9 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
   const go = (from: string, to: string) => {
     setPicked(null);
     if (!yourTurn) return setPremove([from, to]);
-    if (movable!.isPromotion(from, to)) setPromotion({ from, to, color: movable!.color!, fen });
+    const promotes = movable!.isPromotion(from, to);
+    if (promotes && queensItself(movable!, prefs, promotions)) movable!.onMove(from + to + 'q');
+    else if (promotes) setPromotion({ from, to, color: movable!.color!, fen });
     else movable!.onMove(from + to);
   };
   // The scene lives on between renders, so it always asks the latest of these.
@@ -168,6 +170,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
           }}
         />
       )}
+      {overlay}
     </div>
   );
 }

@@ -4,13 +4,14 @@ import type { HeadlessState } from '@lichess-org/chessground/state';
 import type { DrawBrush, DrawShape } from '@lichess-org/chessground/draw';
 import { premove } from '@lichess-org/chessground/premove';
 import type { Key, Piece } from '@lichess-org/chessground/types';
-import { h, type ComponentType } from 'preact';
+import { h, type ComponentChildren, type ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { soundFor, type Heard } from '../lib/boardSound';
 import type { Classification } from '../lib/types';
 import { Badge } from './Badge';
 import { ANIMATION_MS, useBoardPrefs } from './boardPrefs';
 import { LANDS, TOPPLE_MS } from './board3d/topple';
+import { ConfirmMove } from './ConfirmMove';
 import { play } from './sounds';
 import { PromotionPicker } from './PromotionPicker';
 import { CLASS_COLORS, withAlpha } from './theme';
@@ -33,6 +34,8 @@ export interface Movable {
   premove?: boolean;
   /** Change this number to drop any queued premove (take-backs, new games). */
   premoveReset?: number;
+  /** A real game, where the settings to confirm moves and to always make a queen apply. */
+  game?: boolean;
 }
 
 export interface BoardProps {
@@ -60,6 +63,8 @@ export interface BoardProps {
   meteor?: string;
   /** Snails on the board, and where each crawls next if that is about to happen. */
   snails?: { color: 'w' | 'b'; square: string; next?: string }[];
+  /** Shown on top of the board. */
+  overlay?: ComponentChildren;
 }
 
 const ALL_SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r) as Key));
@@ -98,6 +103,27 @@ export function boardOf(pieces: Map<Key, Piece>): string {
     )
     .join('/');
 }
+
+/** The board with a move made but not yet played: whose turn it is and everything else stays. */
+export function previewFen(fen: string, uci: string): string {
+  const pieces = piecesOf(fen);
+  const [from, to] = [uci.slice(0, 2), uci.slice(2, 4)] as Key[];
+  const piece = pieces.get(from);
+  if (!piece) return fen;
+  const role: string = piece.role;
+  if (role === 'pawn' && from[0] !== to[0] && !pieces.has(to)) pieces.delete((to[0] + from[1]) as Key); // en passant
+  if (role === 'king' && Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) === 2) {
+    const [corner, beside] = (to[0] === 'g' ? ['h', 'f'] : ['a', 'd']).map((f) => (f + from[1]) as Key);
+    const rook = pieces.get(corner);
+    if (rook) pieces.delete(corner), pieces.set(beside, rook);
+  }
+  pieces.delete(from);
+  pieces.set(to, uci[4] ? { ...piece, role: ROLES[uci[4]] as Piece['role'] } : piece);
+  return fen.replace(/^\S+/, boardOf(pieces));
+}
+
+/** Make a queen without asking? */
+export const queensItself = (movable: Movable, prefs: { autoQueen: boolean }, promotions: string[]): boolean => !!movable.game && prefs.autoQueen && promotions.includes('q');
 
 const VARIANT_PIECES = /^\S*[fw]/i;
 
@@ -151,7 +177,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck = false, mate = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails }: BoardProps) {
+function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck = false, mate = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails, overlay }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -161,6 +187,8 @@ function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck
   const [promotion, setPromotion] = useState<PendingPromotion | null>(null);
   const turn = fen.split(' ')[1] === 'b' ? 'black' : 'white';
   const prefs = useBoardPrefs();
+  const queens = useRef(false);
+  queens.current = !!movable && queensItself(movable, prefs, promotions);
   const shownArrows = prefs.arrows ? arrows : [];
   const premoveOn = !!movable?.premove && !!movable.color && prefs.premoves;
 
@@ -189,7 +217,7 @@ function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck
             const m = movableRef.current;
             if (!m) return;
             // Premoved promotions auto-queen, as on chess.com: there is no time to ask.
-            if (meta?.premove && m.isPromotion(orig, dest)) return m.onMove(orig + dest + 'q');
+            if ((meta?.premove || queens.current) && m.isPromotion(orig, dest)) return m.onMove(orig + dest + 'q');
             if (m.isPromotion(orig, dest)) setPromotion({ from: orig, to: dest, color: m.color ?? 'white', ...shownRef.current });
             else m.onMove(orig + dest);
           },
@@ -308,6 +336,7 @@ function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck
         </div>
       )}
       {pending && <PromotionPicker color={pending.color} letters={promotions} onPick={choosePromotion} />}
+      {overlay}
     </div>
   );
 }
@@ -329,12 +358,45 @@ function useSounds({ fen, lastMove, inCheck = false, mate = false, booms, fog, o
   }, [fen]);
 }
 
+/** With "Confirm moves" on, holds each move back until the ✓. */
+function useConfirm(props: BoardProps): BoardProps {
+  const { confirmMoves } = useBoardPrefs();
+  const { movable, fen } = props;
+  const [asked, setAsked] = useState<{ uci: string; fen: string } | null>(null);
+  // Only for the position it was made in, while it can still be played.
+  const asking = asked && asked.fen === fen && movable?.color ? asked.uci : null;
+  useEffect(() => {
+    if (asked && !asking) setAsked(null);
+  });
+  if (!movable?.game || (!confirmMoves && !asking)) return props;
+  if (!asking) return { ...props, movable: { ...movable, onMove: (uci) => setAsked({ uci, fen }) } };
+  const [from, to] = [asking.slice(0, 2), asking.slice(2, 4)];
+  return {
+    ...props,
+    fen: previewFen(fen, asking),
+    lastMove: [from, to],
+    inCheck: false,
+    movable: { ...movable, color: undefined, dests: new Map() },
+    overlay: (
+      <ConfirmMove
+        top={squarePosition(to, props.orientation).row > 5}
+        onNo={() => setAsked(null)}
+        onYes={() => {
+          setAsked(null);
+          movable.onMove(asking);
+        }}
+      />
+    ),
+  };
+}
+
 type Board3DType = ComponentType<BoardProps & { onFail: () => void }>;
 let board3D: Board3DType | null = null;
 
 /** The board, flat or in 3D (which is only downloaded once somebody turns it on). */
-export function Board(props: BoardProps) {
-  useSounds(props);
+export function Board(given: BoardProps) {
+  useSounds(given); // a move is heard once it is played
+  const props = useConfirm(given);
   const { view3d } = useBoardPrefs();
   const [Loaded, setLoaded] = useState<Board3DType | null>(() => board3D);
   const [failed, setFailed] = useState(false);

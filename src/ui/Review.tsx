@@ -14,6 +14,7 @@ import { whiteView, type WhiteView } from '../lib/winprob';
 import { Badge } from './Badge';
 import { materialOf } from '../lib/captured';
 import { Captured } from './Captured';
+import { CopyGame } from './CopyGame';
 import { Board, type Arrow } from './Board';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
@@ -364,6 +365,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
                 {siteOfUrl(source.url)?.name ?? 'Original'} ↗
               </a>
             )}
+            <CopyGame class="btn-ghost" pgn={() => source.pgn} />
             {mistakes > 0 && (
               <button class="btn" onClick={() => onPractice(source.id)}>
                 Practice {mistakes} mistake{mistakes === 1 ? '' : 's'}

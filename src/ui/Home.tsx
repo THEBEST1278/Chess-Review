@@ -11,10 +11,12 @@ import {
 import { parseGame, PgnError } from '../lib/pgn';
 import { SITES, type More, type Site, type SiteId } from '../lib/sites';
 import type { EngineFlavor } from '../engine/pool';
-import { load } from '../lib/storage';
+import { load, save } from '../lib/storage';
 import { Dashboard } from './Dashboard';
 import { PlayHub, type PlayHubProps } from './PlayHub';
 import type { TrainSession } from './train/Train';
+import { PlyGames } from './PlyGames';
+import type { GameSource } from './Review';
 import { Stats } from './Stats';
 import { TrainHub } from './train/TrainHub';
 
@@ -48,6 +50,7 @@ interface Props {
   onSearch: (username: string) => void;
   onLoadOlder: () => void;
   onOpenGame: (game: SiteGame) => void;
+  onOpenSource: (s: GameSource) => void;
   onOpenPgn: (pgn: string) => void;
   tab: HomeTab;
   onTab: (t: HomeTab) => void;
@@ -132,6 +135,14 @@ export function Home(props: Props) {
   const { list, filters, onFilters, tab, onTab, site } = props;
   const [input, setInput] = useState(() => load(site.userKey, ''));
   const [pasting, setPasting] = useState(false);
+  /** Games played in Ply, rather than on a site. */
+  const [fromPly, setFromPly] = useState(() => load<string>('gamesFrom', 'site') === 'ply');
+  const pick = (from: 'ply' | 'site' | 'pgn') => {
+    setPasting(from === 'pgn');
+    setFromPly(from === 'ply');
+    if (from !== 'pgn') save('gamesFrom', from);
+  };
+  const onSite = !pasting && !fromPly;
   const [pgn, setPgn] = useState('');
   const [pgnError, setPgnError] = useState<string | null>(null);
 
@@ -165,15 +176,18 @@ export function Home(props: Props) {
 
         {tab === 'games' && (
           <div class="seg sites" role="radiogroup" aria-label="Where the game is">
+            <button type="button" role="radio" aria-checked={fromPly} class={fromPly ? 'on' : ''} onClick={() => pick('ply')}>
+              In Ply
+            </button>
             {Object.values(SITES).map((x) => (
               <button
                 key={x.id}
                 type="button"
                 role="radio"
-                aria-checked={!pasting && x === site}
-                class={!pasting && x === site ? 'on' : ''}
+                aria-checked={onSite && x === site}
+                class={onSite && x === site ? 'on' : ''}
                 onClick={() => {
-                  setPasting(false);
+                  pick('site');
                   if (x === site) return;
                   setInput(load(x.userKey, ''));
                   props.onSite(x.id);
@@ -182,12 +196,14 @@ export function Home(props: Props) {
                 {x.name}
               </button>
             ))}
-            <button type="button" role="radio" aria-checked={pasting} class={pasting ? 'on' : ''} onClick={() => setPasting(true)}>
+            <button type="button" role="radio" aria-checked={pasting} class={pasting ? 'on' : ''} onClick={() => pick('pgn')}>
               Paste PGN
             </button>
           </div>
         )}
-        {tab === 'games' && !pasting ? (
+        {tab === 'games' && fromPly ? (
+          <PlyGames onOpen={props.onOpenSource} onPlay={() => onTab('play')} />
+        ) : tab === 'games' && !pasting ? (
           <form
             class="search"
             onSubmit={(e) => {
@@ -236,7 +252,7 @@ export function Home(props: Props) {
         )}
       </section>
 
-      {tab === 'games' && !pasting && (
+      {tab === 'games' && onSite && (
         <section class="list">
           {list.error && (
             <div class="notice error-notice" role="alert">

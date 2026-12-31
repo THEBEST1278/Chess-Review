@@ -8,6 +8,7 @@ import { keepStream, post } from '../lib/lichessPlay';
 import { chatLine, clockText, isLive, ONLINE_VARIANTS, onGameMessage, onlineResult, runningClock, timeLeft, type ChatLine, type GameState, type OnlineGame } from '../lib/online';
 import type { Color } from '../lib/types';
 import { toFen } from '../lib/variantRules';
+import { useAwake } from './awake';
 import { Board } from './Board';
 import { countGame } from './daily';
 import { openBoardSettings } from './BoardSettings';
@@ -146,6 +147,7 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
   useEffect(() => {
     if (result && !result.aborted) countGame(`o${game.id}`, state.moves.length, state.status === 'mate' || state.status === 'variantEnd');
   }, [!!result]);
+  useAwake(!result, moves.length);
   const yourTurn = !result && !!view && turn === you && !pending;
   const canReplay = !!variant && !!result && plies.length > 0;
   const { at, goTo } = useReplay(canReplay, plies.length);
@@ -258,6 +260,7 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
               color: result || !view ? undefined : boardColor,
               dests: yourTurn && !landed ? dests : new Map(),
               premove: true,
+              game: true,
               premoveReset,
               isPromotion,
               onMove: move,

@@ -20,6 +20,7 @@ import { newClock } from '../lib/clock';
 import { loadMinutes } from './clock';
 import { DailyToast } from './daily';
 import { Nav } from './Nav';
+import { keepBeforeFriend, keepBeforePlay } from './pastGames';
 import { pickColor, type ColorChoice } from './PlaySetup';
 import { Home, HOME_TABS, type Filters, type HomeTab, type ListState } from './Home';
 import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
@@ -40,6 +41,20 @@ const gameForHash = () =>
 
 /** Against a character, with the color picked last. */
 const newGame = (persona: string): SavedGame => ({ color: pickColor(load<ColorChoice>('playColor', 'w')), level: load('playLevel', 3), persona, clock: newClock(loadMinutes()), moves: [], resigned: false, startedAt: Date.now() });
+
+/** A finished game from the start, with the same settings. */
+const again = (g: SavedGame): SavedGame => ({
+  variant: g.variant,
+  custom: g.custom,
+  startFen: variantById(g.variant)?.secretQueen ? secretQueenStart(Math.random) : g.startFen,
+  color: load<ColorChoice>('playColor', g.color) === 'random' ? pickColor('random') : g.color,
+  level: g.level,
+  persona: g.persona,
+  clock: newClock(g.clock?.minutes ?? 0),
+  moves: [],
+  resigned: false,
+  startedAt: Date.now(),
+});
 
 const TAB_KEY = 'ply-tab';
 function lastTab(): HomeTab {
@@ -239,13 +254,25 @@ export function App() {
     }
   };
 
+  /** Another game against the computer, in place of the saved one (which goes to the history). */
+  const replacePlay = (g: SavedGame) => {
+    if (!g.variant) keepBeforePlay(g);
+    save(g.variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, g);
+    setPlay(g);
+    window.scrollTo(0, 0);
+  };
+  const replaceFriend = (g: FriendGame) => {
+    if (!isVariantGame(g)) keepBeforeFriend(g);
+    saveFriendGame(g);
+    setFriend(g);
+    window.scrollTo(0, 0);
+  };
+
   const startPlay = (g: SavedGame) => {
     if (refused()) return;
-    save(g.variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, g);
+    replacePlay(g);
     if (tab !== 'home') setTab('play'); // so Back from the game (or its review) lands where it was started
-    setPlay(g);
     history.pushState(null, '', g.variant ? '#variant' : '#play');
-    window.scrollTo(0, 0);
   };
 
   const startTrain = (s: TrainSession) => {
@@ -258,11 +285,9 @@ export function App() {
   };
 
   const startFriend = (g: FriendGame) => {
-    saveFriendGame(g);
+    replaceFriend(g);
     setTab('play');
-    setFriend(g);
     history.pushState(null, '', isVariantGame(g) ? '#playground' : '#friend');
-    window.scrollTo(0, 0);
   };
 
   /** Hand a finished game to the review; Back then goes home, not to the old game. */
@@ -356,13 +381,12 @@ export function App() {
             onNext={(id) => {
               const g = newGame(id);
               save('playPersona', id);
-              save(SAVED_GAME_KEY, g);
-              setPlay(g);
-              window.scrollTo(0, 0);
+              replacePlay(g);
             }}
+            onRematch={() => replacePlay(again(play))}
           />
         ) : friend ? (
-          <Friend key={friend.startedAt} initial={friend} onReview={reviewPlayed} onNewGame={back} />
+          <Friend key={friend.startedAt} initial={friend} onReview={reviewPlayed} onNewGame={back} onRematch={() => replaceFriend({ ...friend, clock: newClock(friend.clock?.minutes ?? 0), autoFlip: load('friendAutoFlip', friend.autoFlip), moves: [], ended: null, startedAt: Date.now() })} />
         ) : (
           <Home
             list={list}
@@ -373,6 +397,7 @@ export function App() {
             onSearch={(username) => search(username)}
             onLoadOlder={loadOlder}
             onOpenGame={(g) => open(sourceFromSite(g, list.username))}
+            onOpenSource={open}
             onOpenPgn={(pgn) => open(sourceFromPgn(pgn, Object.values(SITES).map((x) => load<string>(x.userKey, ''))))}
             tab={tab}
             onTab={showTab}
