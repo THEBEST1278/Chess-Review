@@ -46,8 +46,16 @@ export const PIECE_SETS: PieceSet[] = [
 export type AnimationSpeed = 'off' | 'fast' | 'normal' | 'slow';
 export const ANIMATION_MS: Record<AnimationSpeed, number> = { off: 0, fast: 100, normal: 180, slow: 320 };
 
+/** How the 3D board looks. Atomic brings its own colors. */
+export const SKINS_3D = [
+  { id: 'classic', name: 'Classic' },
+  { id: 'atomic', name: 'Atomic' },
+] as const;
+export type Skin3D = (typeof SKINS_3D)[number]['id'];
+
 export interface BoardPrefs {
   view3d: boolean;
+  skin3d: Skin3D;
   theme: string; // a BOARD_THEMES id, or 'custom'
   customLight: string;
   customDark: string;
@@ -64,6 +72,7 @@ export interface BoardPrefs {
 
 export const DEFAULT_PREFS: BoardPrefs = {
   view3d: false,
+  skin3d: 'classic',
   theme: 'slate',
   customLight: '#e8dcc8',
   customDark: '#7a5c48',
@@ -88,6 +97,7 @@ export function sanitize(raw: unknown): BoardPrefs {
   const color = (k: 'customLight' | 'customDark') => (typeof r[k] === 'string' && HEX.test(r[k] as string) ? (r[k] as string) : DEFAULT_PREFS[k]);
   return {
     view3d: bool('view3d'),
+    skin3d: SKINS_3D.find((s) => s.id === r.skin3d)?.id ?? DEFAULT_PREFS.skin3d,
     theme: r.theme === 'custom' || BOARD_THEMES.some((t) => t.id === r.theme) ? (r.theme as string) : DEFAULT_PREFS.theme,
     customLight: color('customLight'),
     customDark: color('customDark'),

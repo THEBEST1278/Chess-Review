@@ -1,10 +1,11 @@
 /** A chess board in 3D: draws what it is told and reports taps and drags. Knows nothing about rules. */
 import {
-  AmbientLight, BoxGeometry, CanvasTexture, Color, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
-  type Material,
+  AmbientLight, BackSide, BoxGeometry, CanvasTexture, Color, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, MeshToonMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  type Material, type Texture,
 } from 'three';
-import { dotShape, pieceShape, ringShape } from './pieces';
+import { surroundings, toonBands } from './atomic';
+import { dotShape, pieceShape, ringShape, type Skin } from './pieces';
 import { eye, fit, FOV, HOME, TARGET, type Fit, type View } from './view';
 
 type Side = 'white' | 'black';
@@ -77,7 +78,9 @@ export class BoardScene {
   private labels = new Group();
   /** Turns with the board, so both players look at the lit side. */
   private lights = new Group();
+  /** For each side: the piece, its details, and the line around it. */
   private skins: Record<Side, Material[]>;
+  private bands: Texture | null = null;
   private fog: InstancedMesh;
   private state: SceneState | null = null;
   private frame = 0;
@@ -92,6 +95,7 @@ export class BoardScene {
   constructor(
     private box: HTMLElement,
     private on: SceneEvents,
+    private skin: Skin = 'classic',
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -102,25 +106,34 @@ export class BoardScene {
     canvas.setAttribute('aria-label', '3D chess board');
     box.append(canvas);
 
+    const atomic = skin === 'atomic';
     const white = new MeshStandardMaterial({ color: '#f3e8d2', roughness: 0.42 });
     const black = new MeshStandardMaterial({ color: '#2f343d', roughness: 0.38, metalness: 0.1 });
     this.skins = { white: [white, new MeshStandardMaterial({ color: '#33363c', roughness: 0.4 })], black: [black, new MeshStandardMaterial({ color: '#e9e2d2', roughness: 0.4 })] };
 
-    const sun = new DirectionalLight('#fff4e2', 2.3);
+    if (atomic) {
+      const gradientMap = (this.bands = toonBands());
+      const ink = new MeshBasicMaterial({ color: '#0c100b', side: BackSide });
+      const toon = (color: string) => new MeshToonMaterial({ color, gradientMap });
+      this.skins = { white: [toon('#f4f1de'), toon('#23271f'), ink], black: [toon('#59615d'), toon('#dfe8cf'), ink] };
+      this.scene.add(surroundings());
+    }
+
+    const sun = new DirectionalLight('#fff4e2', atomic ? 2 : 2.3);
     sun.position.set(-4.5, 9, 5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
     sun.shadow.radius = 3;
     sun.shadow.normalBias = 0.03;
     Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 1, far: 24 });
-    const rim = new DirectionalLight('#bcd2ff', 1.1);
+    const rim = new DirectionalLight(atomic ? '#8dff3a' : '#bcd2ff', 1.1);
     rim.position.set(5, 6, -7);
     this.lights.add(sun, rim);
-    this.scene.add(this.lights, new HemisphereLight('#ffffff', '#5a5148', 1.1), new AmbientLight('#ffffff', 0.35));
+    this.scene.add(this.lights, new HemisphereLight('#ffffff', atomic ? '#2f6b1c' : '#5a5148', atomic ? 0.55 : 1.1), new AmbientLight('#ffffff', atomic ? 0.2 : 0.35));
 
     const top = new Mesh(new PlaneGeometry(8, 8).rotateX(-Math.PI / 2), this.boardMat);
     top.receiveShadow = true;
-    const frame = new Mesh(new BoxGeometry(8.7, 0.3, 8.7).translate(0, -0.152, 0), this.frameMat);
+    const frame = new Mesh(new BoxGeometry(8.7, atomic ? 0.45 : 0.3, 8.7).translate(0, atomic ? -0.227 : -0.152, 0), this.frameMat);
     frame.receiveShadow = true;
     const bed = new Mesh(new SphereGeometry(0.4, 18, 12), new MeshStandardMaterial({ color: '#aab3bf', roughness: 1, emissive: '#4a525e' }));
     this.fog = new InstancedMesh(bed.geometry, bed.material, 64 * 5);
@@ -174,7 +187,7 @@ export class BoardScene {
 
   heightAt(square: string): number {
     const piece = this.shown.get(square);
-    return piece ? pieceShape(piece.role).height : 0;
+    return piece ? pieceShape(piece.role, this.skin).height : 0;
   }
 
   /** A fireball on a square; big ones cover the squares around it. */
@@ -234,6 +247,7 @@ export class BoardScene {
     for (const g of this.leaving) this.scene.remove(g);
     this.drop3d(this.scene);
     for (const m of Object.values(this.skins).flat()) m.dispose();
+    this.bands?.dispose();
     this.boardMat.map?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -243,13 +257,14 @@ export class BoardScene {
   // ---------- pieces ----------
 
   private build(p: Piece3D): Group {
-    const { body, detail } = pieceShape(p.role);
-    const [skin, contrast] = this.skins[p.color];
+    const { body, detail, outline } = pieceShape(p.role, this.skin);
+    const [skin, contrast, ink] = this.skins[p.color];
     const group = new Group();
     const main = new Mesh(body, skin);
     main.castShadow = main.receiveShadow = true;
     group.add(main);
     if (detail) group.add(new Mesh(detail, contrast));
+    if (outline) group.add(new Mesh(outline, ink));
     group.rotation.y = this.turned;
     this.scene.add(group);
     return group;
@@ -363,10 +378,14 @@ export class BoardScene {
     for (const s of state.rings) lay(new Mesh(ringShape(), flat('#e8541a', 0.9)), s);
     for (const a of state.arrows) {
       const [x, z] = [xOf(a.to) - xOf(a.from), zOf(a.to) - zOf(a.from)];
-      const mesh = new Mesh(arrowShape(Math.hypot(x, z)), flat(a.color, 0.88));
-      mesh.rotation.y = Math.atan2(-z, x);
-      lay(mesh, a.from);
-      mesh.position.y = 0.05;
+      // A green arrow on the green board needs a light edge.
+      const length = Math.hypot(x, z);
+      const layers = this.skin === 'atomic' ? [new Mesh(arrowShape(length, 0.05), flat('#ffffff', 1)), new Mesh(arrowShape(length), flat(a.color, 1))] : [new Mesh(arrowShape(length), flat(a.color, 0.88))];
+      for (const mesh of layers) {
+        mesh.rotation.y = Math.atan2(-z, x);
+        lay(mesh, a.from);
+        mesh.position.y = 0.05;
+      }
     }
   }
 
@@ -557,16 +576,18 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 /** The same turn, the short way round. */
 const shortest = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function arrowShape(length: number): ShapeGeometry {
-  const end = length - 0.12;
+/** An arrow along +x; `edge` makes it that much bigger all around. */
+function arrowShape(length: number, edge = 0): ShapeGeometry {
+  const tip = length - 0.12;
+  const neck = tip - 0.38;
   const s = new Shape();
-  s.moveTo(0.25, -0.08);
-  s.lineTo(end - 0.38, -0.08);
-  s.lineTo(end - 0.38, -0.23);
-  s.lineTo(end, 0);
-  s.lineTo(end - 0.38, 0.23);
-  s.lineTo(end - 0.38, 0.08);
-  s.lineTo(0.25, 0.08);
+  s.moveTo(0.25 - edge, -0.08 - edge);
+  s.lineTo(neck - edge, -0.08 - edge);
+  s.lineTo(neck - edge, -0.23 - edge * 1.77);
+  s.lineTo(tip + edge * 1.93, 0);
+  s.lineTo(neck - edge, 0.23 + edge * 1.77);
+  s.lineTo(neck - edge, 0.08 + edge);
+  s.lineTo(0.25 - edge, 0.08 + edge);
   s.closePath();
   return new ShapeGeometry(s).rotateX(-Math.PI / 2);
 }

@@ -4,6 +4,7 @@ import {
   BOARD_THEMES,
   DEFAULT_PREFS,
   PIECE_SETS,
+  SKINS_3D,
   setBoardPrefs,
   useBoardPrefs,
   type AnimationSpeed,
@@ -36,6 +37,7 @@ function Toggle({ label, hint, k }: { label: string; hint?: string; k: keyof Boa
 
 export function BoardSettings({ onClose }: { onClose: () => void }) {
   const prefs = useBoardPrefs();
+  const atomic = prefs.view3d && prefs.skin3d === 'atomic';
   const closeRef = useRef<HTMLButtonElement>(null);
   const base = document.baseURI;
 
@@ -86,7 +88,19 @@ export function BoardSettings({ onClose }: { onClose: () => void }) {
                   ))}
                 </div>
               </div>
-              {prefs.view3d && <p class="muted settings-note">Drag an empty part of the board to look around.</p>}
+              {prefs.view3d && (
+                <div class="settings-row">
+                  <span>3D skin</span>
+                  <div class="seg" role="radiogroup" aria-label="3D skin">
+                    {SKINS_3D.map((s) => (
+                      <button key={s.id} type="button" role="radio" aria-checked={prefs.skin3d === s.id} class={prefs.skin3d === s.id ? 'on' : ''} onClick={() => setBoardPrefs({ skin3d: s.id })}>
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {prefs.view3d && <p class="muted settings-note">Drag an empty part of the board to look around.{atomic && ' Atomic has its own board colors, so the ones below are for the other boards.'}</p>}
               <div class="swatches" role="radiogroup" aria-label="Board colors">
                 {BOARD_THEMES.map((t) => (
                   <button

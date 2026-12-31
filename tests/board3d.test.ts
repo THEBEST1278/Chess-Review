@@ -28,6 +28,21 @@ describe('3D pieces', () => {
     expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(0.55);
     expect([...body.attributes.position.array].every(Number.isFinite)).toBe(true);
   });
+  it.each(Object.values(ROLES))('has an Atomic %s with a closed line around it', (role) => {
+    const { body, outline, height } = pieceShape(role, 'atomic');
+    const { min, max } = body.boundingBox!;
+    expect(min.y).toBeGreaterThan(-0.05);
+    expect(height).toBeLessThan(1.5);
+    expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(0.55);
+    expect([...outline!.attributes.position.array].every(Number.isFinite)).toBe(true);
+    outline!.computeBoundingBox();
+    expect(outline!.boundingBox!.max.y).toBeGreaterThan(height);
+  });
+  it('remembers the 3D skin, and only a real one', () => {
+    expect(sanitize(null).skin3d).toBe('classic');
+    expect(sanitize({ skin3d: 'atomic' }).skin3d).toBe('atomic');
+    expect(sanitize({ skin3d: 'evil' }).skin3d).toBe('classic');
+  });
   it('is off until somebody turns it on', () => {
     expect(sanitize(null).view3d).toBe(false);
     expect(sanitize({ view3d: true }).view3d).toBe(true);

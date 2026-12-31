@@ -2,12 +2,16 @@
 import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type Skin = 'classic' | 'atomic';
 
 export interface PieceShape {
   body: BufferGeometry;
   /** Eyes, slits and the like, in the opposite shade. */
   detail: BufferGeometry | null;
+  /** A slightly larger copy, drawn from the inside as an ink line around the piece. */
+  outline: BufferGeometry | null;
   height: number;
 }
 
@@ -41,7 +45,24 @@ const foot = (r: number): [number, number][] => [[0, 0], [r, 0], [r, 0.05], [r *
 /** A round collar at height y. */
 const collar = (r: number, y: number): [number, number][] => [[r * 0.7, y - 0.03], [r, y - 0.015], [r, y + 0.01], [r * 0.7, y + 0.025]];
 
-const MAKERS: Record<string, () => { body: BufferGeometry[]; detail?: BufferGeometry[] }> = {
+/** A horse's head in profile, looking left, as on every chess diagram. */
+function horseHead(depth: number, bevel: number): BufferGeometry {
+  const s = new Shape();
+  s.moveTo(0.2, 0.12);
+  s.bezierCurveTo(0.3, 0.42, 0.26, 0.72, 0.1, 0.88);
+  s.lineTo(0.08, 1.0);
+  s.lineTo(-0.01, 0.9);
+  s.bezierCurveTo(-0.1, 0.86, -0.17, 0.74, -0.31, 0.62);
+  s.bezierCurveTo(-0.36, 0.56, -0.34, 0.48, -0.27, 0.47);
+  s.bezierCurveTo(-0.19, 0.47, -0.15, 0.53, -0.05, 0.53);
+  s.bezierCurveTo(-0.02, 0.42, -0.18, 0.36, -0.2, 0.12);
+  s.closePath();
+  return new ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: 0.035, bevelSegments: 4, curveSegments: 14 }).translate(0, 0, -depth / 2);
+}
+
+type Maker = () => { body: BufferGeometry[]; detail?: BufferGeometry[] };
+
+const MAKERS: Record<string, Maker> = {
   pawn: () => ({ body: [lathe([...foot(0.28), [0.15, 0.24], [0.1, 0.36], [0.09, 0.44], ...collar(0.16, 0.48), [0.07, 0.52], [0, 0.52]]), ball(0.145, 0, 0.62, 0)] }),
   rook: () => ({
     body: [
@@ -71,24 +92,12 @@ const MAKERS: Record<string, () => { body: BufferGeometry[]; detail?: BufferGeom
     ],
   }),
   knight: () => {
-    // A horse's head in profile, looking left, as on every chess diagram.
-    const s = new Shape();
-    s.moveTo(0.2, 0.12);
-    s.bezierCurveTo(0.3, 0.42, 0.26, 0.72, 0.1, 0.88);
-    s.lineTo(0.08, 1.0);
-    s.lineTo(-0.01, 0.9);
-    s.bezierCurveTo(-0.1, 0.86, -0.17, 0.74, -0.31, 0.62);
-    s.bezierCurveTo(-0.36, 0.56, -0.34, 0.48, -0.27, 0.47);
-    s.bezierCurveTo(-0.19, 0.47, -0.15, 0.53, -0.05, 0.53);
-    s.bezierCurveTo(-0.02, 0.42, -0.18, 0.36, -0.2, 0.12);
-    s.closePath();
-    const head = new ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.035, bevelSegments: 4, curveSegments: 14 }).translate(0, 0, -0.06);
     const mane = Array.from({ length: 6 }, (_, i) => {
       const a = i / 5;
       return ball(0.055, 0.12 + 0.13 * Math.sin(a * 2.4), 0.86 - a * 0.5, 0, 1, 1.1, 0.9);
     });
     return {
-      body: [lathe([...foot(0.32), [0.24, 0.19], [0, 0.2]]), head, ...mane],
+      body: [lathe([...foot(0.32), [0.24, 0.19], [0, 0.2]]), horseHead(0.12, 0.06), ...mane],
       detail: [ball(0.028, -0.09, 0.75, 0.115), ball(0.028, -0.09, 0.75, -0.115), ball(0.016, -0.28, 0.56, 0.1), ball(0.016, -0.28, 0.56, -0.1)],
     };
   },
@@ -140,17 +149,78 @@ const MAKERS: Record<string, () => { body: BufferGeometry[]; detail?: BufferGeom
   },
 };
 
+/** A fat, rounded foot. */
+const stump = (r: number): [number, number][] => [[0, 0], [r * 0.93, 0], [r, 0.04], [r, 0.12], [r * 0.93, 0.17], [r * 0.76, 0.2]];
+
+/** Chunky cartoon figures: wide feet, thin necks, big heads, and no eyes. */
+const ATOMIC: Record<string, Maker> = {
+  pawn: () => ({ body: [lathe([...stump(0.33), [0.17, 0.3], [0.13, 0.42], ...collar(0.21, 0.46), [0.1, 0.5], [0, 0.5]]), ball(0.205, 0, 0.65, 0)] }),
+  rook: () => ({
+    body: [
+      lathe([...stump(0.38), [0.24, 0.3], [0.2, 0.44], [0.21, 0.54], [0.32, 0.64], [0.34, 0.68], [0.34, 0.8], [0.2, 0.8], [0.2, 0.74], [0, 0.74]]),
+      ...Array.from({ length: 5 }, (_, i) => new BoxGeometry(0.19, 0.17, 0.12).translate(0, 0.85, 0.27).rotateY((i * Math.PI * 2) / 5)),
+    ],
+  }),
+  bishop: () => ({
+    body: [lathe([...stump(0.36), [0.19, 0.32], [0.13, 0.46], ...collar(0.25, 0.53), [0.14, 0.58], [0.23, 0.67], [0.25, 0.76], [0.21, 0.88], [0.11, 1.0], [0, 1.04]]), ball(0.075, 0, 1.08, 0)],
+    detail: [new BoxGeometry(0.26, 0.05, 0.16).rotateZ(0.9).translate(0.1, 0.84, 0.16)],
+  }),
+  queen: () => ({
+    body: [
+      lathe([...stump(0.4), [0.23, 0.33], [0.15, 0.5], [0.14, 0.6], ...collar(0.28, 0.67), [0.17, 0.73], [0.2, 0.81], [0.33, 1.0], [0.26, 1.01], [0.12, 0.99], [0, 1.03]]),
+      ...Array.from({ length: 7 }, (_, i) => ball(0.085, 0, 1.04, 0.29).rotateY((i * Math.PI * 2) / 7)),
+      ball(0.105, 0, 1.09, 0),
+    ],
+  }),
+  king: () => ({
+    body: [
+      lathe([...stump(0.41), [0.24, 0.34], [0.16, 0.52], [0.15, 0.64], ...collar(0.29, 0.71), [0.16, 0.76], [0.18, 0.82], [0.27, 0.93], [0.25, 0.98], [0.1, 1.02], [0, 1.02]]),
+      // Leaning back a little, so the cross can be read from above.
+      new BoxGeometry(0.12, 0.46, 0.09).translate(0, 0.21, 0).rotateX(-0.35).translate(0, 0.99, 0),
+      new BoxGeometry(0.36, 0.12, 0.09).translate(0, 0.25, 0).rotateX(-0.35).translate(0, 0.99, 0),
+    ],
+  }),
+  knight: () => ({
+    body: [
+      lathe([...stump(0.38), [0.3, 0.23], [0, 0.25]]),
+      horseHead(0.12, 0.07).scale(1.18, 1.1, 1),
+      ...Array.from({ length: 5 }, (_, i) => ball(0.1, 0.15 + 0.17 * Math.sin(i * 0.6), 0.95 - i * 0.14, 0)),
+    ],
+  }),
+  frog: () => {
+    const { body, detail } = MAKERS.frog();
+    return { body, detail: detail!.slice(2) }; // the smile
+  },
+  wildebeest: () => ({ body: MAKERS.wildebeest().body }),
+  snail: () => {
+    const { body, detail } = MAKERS.snail();
+    return { body, detail: detail!.slice(0, 2) }; // the swirls on its shell
+  },
+};
+
+const LINE = 0.026;
+/** Push every point outwards. Points in the same place go the same way, so corners stay closed. */
+function inflate(body: BufferGeometry): BufferGeometry {
+  const plain = new BufferGeometry().setAttribute('position', body.attributes.position.clone());
+  const shell = mergeVertices(plain, 1e-3);
+  shell.computeVertexNormals();
+  const { position, normal } = shell.attributes;
+  for (let i = 0; i < position.count; i++) position.setXYZ(i, position.getX(i) + normal.getX(i) * LINE, position.getY(i) + normal.getY(i) * LINE, position.getZ(i) + normal.getZ(i) * LINE);
+  return shell;
+}
+
 const cache = new Map<string, PieceShape>();
 
 /** Geometry for a role, made once and shared by every board. */
-export function pieceShape(role: string): PieceShape {
-  let shape = cache.get(role);
+export function pieceShape(role: string, skin: Skin = 'classic'): PieceShape {
+  const key = `${skin} ${role}`;
+  let shape = cache.get(key);
   if (!shape) {
-    const { body, detail } = MAKERS[role]();
+    const { body, detail } = (skin === 'atomic' ? ATOMIC : MAKERS)[role]();
     const merged = merge(body);
     merged.computeBoundingBox();
-    shape = { body: merged, detail: detail ? merge(detail) : null, height: merged.boundingBox!.max.y };
-    cache.set(role, shape);
+    shape = { body: merged, detail: detail ? merge(detail) : null, outline: skin === 'atomic' ? inflate(merged) : null, height: merged.boundingBox!.max.y };
+    cache.set(key, shape);
   }
   return shape;
 }

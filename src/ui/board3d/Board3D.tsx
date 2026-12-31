@@ -6,6 +6,7 @@ import { piecesOf, premoveDests, PROMOTIONS, type BoardProps } from '../Board';
 import { ANIMATION_MS, boardColors, useBoardPrefs } from '../boardPrefs';
 import { PromotionPicker } from '../PromotionPicker';
 import { CLASS_COLORS } from '../theme';
+import { ATOMIC_COLORS } from './atomic';
 import { BoardScene, type Mark, type Piece3D } from './scene';
 
 const METEOR_FALL_MS = 700;
@@ -74,15 +75,16 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
         drop: (a, b) => latest.current.drop(a, b),
         drawn: () => latest.current.drawn(),
         looked: setAway,
-      });
+      }, prefs.skin3d);
     } catch {
       onFail(); // no WebGL here
     }
     return () => {
       scene.current?.destroy();
       scene.current = null;
+      setAway(false);
     };
-  }, []);
+  }, [prefs.skin3d]);
 
   useEffect(() => setPremove(null), [movable?.premoveReset, premoves]);
   // Your turn again: play the queued move if it is still legal.
@@ -94,14 +96,14 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
     if (movable!.dests.get(from)?.includes(to)) movable!.onMove(from + to + (movable!.isPromotion(from, to) ? 'q' : ''));
   });
 
-  const { light, dark } = boardColors(prefs);
+  const { light, dark } = prefs.skin3d === 'atomic' ? ATOMIC_COLORS : boardColors(prefs);
   const dests = selected && prefs.legalMoves ? destsOf(selected) : [];
   const shownArrows = prefs.arrows ? arrows : [];
   const inFog = [...(fog ?? [])].join();
 
   // Every render: the scene itself works out what changed, and redrawing is cheap.
   const sceneKey = [
-    fen, orientation, lastMove?.join(), classification, inCheck, plyKey, selected, premove?.join(), pending?.to, dests.join(), inFog, light, dark, prefs.coordinates, prefs.highlightLastMove, prefs.animation,
+    prefs.skin3d, fen, orientation, lastMove?.join(), classification, inCheck, plyKey, selected, premove?.join(), pending?.to, dests.join(), inFog, light, dark, prefs.coordinates, prefs.highlightLastMove, prefs.animation,
     shownArrows.map((a) => a.from + a.to + a.classification).join(), snails?.map((s) => s.color + s.square + s.next).join(),
   ].join('|');
   useEffect(() => {
@@ -114,7 +116,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
     for (const s of snails ?? []) shown.set(s.square, { role: 'snail', color: s.color === 'w' ? 'white' : 'black' });
     const marks: Mark[] = [];
     const tint = classification ? CLASS_COLORS[classification] : '#ffd23f';
-    if (prefs.highlightLastMove) for (const square of lastMove ?? []) marks.push({ square, color: tint, opacity: classification ? 0.55 : 0.5 });
+    if (prefs.highlightLastMove) for (const square of lastMove ?? []) marks.push({ square, color: tint, opacity: classification ? (prefs.skin3d === 'atomic' ? 0.85 : 0.55) : 0.5 });
     if (inCheck) for (const [square, p] of pieces) if (p.role === 'king' && p.color === turn) marks.push({ square, color: '#e51e1e', opacity: 0.75 });
     if (selected) marks.push({ square: selected, color: '#e2a52e', opacity: 0.7 });
     for (const square of premove ?? []) marks.push({ square, color: '#466edc', opacity: 0.65 });
@@ -142,7 +144,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
   }, [plyKey, meteor]);
 
   return (
-    <div class="board board-3d">
+    <div class={`board board-3d skin-${prefs.skin3d}`}>
       <div ref={el} class="board-cg" />
       {classification && lastMove?.[1] && prefs.badges && (
         <div ref={badge} key={plyKey} class="board-badge">

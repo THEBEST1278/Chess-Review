@@ -288,6 +288,9 @@
 .board.board-3d {
   background: radial-gradient(ellipse at 50% 42%, #2a313b, #14181e 72%);
 }
+.board.board-3d.skin-atomic {
+  background: radial-gradient(ellipse at 50% 35%, #7fd62c, #2f7d1c 45%, #0d2a10 85%);
+}
 .board-3d canvas {
   display: block;
   width: 100%;

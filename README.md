@@ -184,6 +184,7 @@ end · `Esc` leaves a side line · `F` flips the board.
 ## Board settings
 
 **3D board**: a real 3D board with its own modelled pieces, variant pieces included. Drag an empty part of it to look around.
+Its Atomic skin has chunky outlined pieces, warning tape and glowing barrels.
 It is drawn with three.js, bundled with the app and only downloaded once 3D is switched on (`src/ui/board3d/`). The Custom
 board editor stays flat, and so does the board on browsers without WebGL.
 
