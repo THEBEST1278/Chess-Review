@@ -47,6 +47,7 @@ export type AnimationSpeed = 'off' | 'fast' | 'normal' | 'slow';
 export const ANIMATION_MS: Record<AnimationSpeed, number> = { off: 0, fast: 100, normal: 180, slow: 320 };
 
 export interface BoardPrefs {
+  view3d: boolean;
   theme: string; // a BOARD_THEMES id, or 'custom'
   customLight: string;
   customDark: string;
@@ -62,6 +63,7 @@ export interface BoardPrefs {
 }
 
 export const DEFAULT_PREFS: BoardPrefs = {
+  view3d: false,
   theme: 'slate',
   customLight: '#e8dcc8',
   customDark: '#7a5c48',
@@ -85,6 +87,7 @@ export function sanitize(raw: unknown): BoardPrefs {
   const bool = (k: keyof BoardPrefs) => (typeof r[k] === 'boolean' ? (r[k] as boolean) : (DEFAULT_PREFS[k] as boolean));
   const color = (k: 'customLight' | 'customDark') => (typeof r[k] === 'string' && HEX.test(r[k] as string) ? (r[k] as string) : DEFAULT_PREFS[k]);
   return {
+    view3d: bool('view3d'),
     theme: r.theme === 'custom' || BOARD_THEMES.some((t) => t.id === r.theme) ? (r.theme as string) : DEFAULT_PREFS.theme,
     customLight: color('customLight'),
     customDark: color('customDark'),

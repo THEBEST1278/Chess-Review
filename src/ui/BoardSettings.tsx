@@ -76,6 +76,17 @@ export function BoardSettings({ onClose }: { onClose: () => void }) {
           <div class="settings-options">
             <section>
               <h3>Board</h3>
+              <div class="settings-row">
+                <span>Style</span>
+                <div class="seg" role="radiogroup" aria-label="Board style">
+                  {[false, true].map((on) => (
+                    <button key={String(on)} type="button" role="radio" aria-checked={prefs.view3d === on} class={prefs.view3d === on ? 'on' : ''} onClick={() => setBoardPrefs({ view3d: on })}>
+                      {on ? '3D' : 'Flat'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {prefs.view3d && <p class="muted settings-note">Drag an empty part of the board to look around.</p>}
               <div class="swatches" role="radiogroup" aria-label="Board colors">
                 {BOARD_THEMES.map((t) => (
                   <button
@@ -119,6 +130,7 @@ export function BoardSettings({ onClose }: { onClose: () => void }) {
 
             <section>
               <h3>Pieces</h3>
+              {prefs.view3d && <p class="muted settings-note">These are for the flat board. The 3D board has its own.</p>}
               <div class="piece-sets" role="radiogroup" aria-label="Piece set">
                 {PIECE_SETS.map((s) => (
                   <button

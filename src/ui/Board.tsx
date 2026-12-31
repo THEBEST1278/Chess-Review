@@ -1,13 +1,15 @@
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
+import type { HeadlessState } from '@lichess-org/chessground/state';
 import type { DrawBrush, DrawShape } from '@lichess-org/chessground/draw';
 import { premove } from '@lichess-org/chessground/premove';
 import type { Key, Piece } from '@lichess-org/chessground/types';
-import { h } from 'preact';
+import type { ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
 import { Badge } from './Badge';
 import { ANIMATION_MS, useBoardPrefs } from './boardPrefs';
+import { PromotionPicker } from './PromotionPicker';
 import { CLASS_COLORS, withAlpha } from './theme';
 
 export interface Arrow {
@@ -30,7 +32,7 @@ export interface Movable {
   premoveReset?: number;
 }
 
-interface Props {
+export interface BoardProps {
   fen: string;
   orientation: 'white' | 'black';
   /** Highlighted squares: from and to (fewer if one is in the fog). */
@@ -58,7 +60,7 @@ interface Props {
 const ALL_SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r) as Key));
 
 export const ROLES: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn', f: 'frog', w: 'wildebeest', l: 'snail' };
-const PROMOTIONS = ['q', 'n', 'r', 'b'];
+export const PROMOTIONS = ['q', 'n', 'r', 'b'];
 
 /** Chessground only reads normal pieces from a FEN; this knows the variant ones too. */
 export function piecesOf(fen: string): Map<Key, Piece> {
@@ -109,6 +111,14 @@ function wildebeestReaches(from: string, to: string): boolean {
   return short === 1 && (long === 2 || long === 3);
 }
 
+/** Squares a piece could be premoved to. Chessground works them out for normal pieces only. */
+export function premoveDests(pieces: Map<Key, Piece>, turnColor: 'white' | 'black', key: Key): Key[] {
+  const role: string | undefined = pieces.get(key)?.role;
+  if (role === 'frog') return ALL_SQUARES.filter((s) => s !== key);
+  if (role === 'wildebeest') return ALL_SQUARES.filter((s) => wildebeestReaches(key, s));
+  return premove({ pieces, turnColor, premovable: { additionalPremoveRequirements: () => true } } as unknown as HeadlessState, key);
+}
+
 const brushes: Record<string, DrawBrush> = {
   green: { key: 'g', color: '#15781B', opacity: 1, lineWidth: 10 },
   red: { key: 'r', color: '#882020', opacity: 1, lineWidth: 10 },
@@ -134,7 +144,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-export function Board({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails }: Props) {
+function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -220,11 +230,7 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
     cg.state.premovable.customDests = undefined;
     if (mixed && turn !== movable?.color) {
       const dests = new Map<Key, Key[]>();
-      dests.get = (key) => {
-        const role: string | undefined = cg.state.pieces.get(key)?.role;
-        if (role === 'frog') return ALL_SQUARES.filter((s) => s !== key);
-        return role === 'wildebeest' ? ALL_SQUARES.filter((s) => wildebeestReaches(key, s)) : premove(cg.state, key);
-      };
+      dests.get = (key) => premoveDests(cg.state.pieces, cg.state.turnColor, key);
       cg.state.premovable.customDests = dests;
     }
     cg.setAutoShapes(shownArrows.map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key, brush: a.classification })));
@@ -238,19 +244,6 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
     setPromotion(null); // closing the picker re-syncs the board (puts the pawn back if cancelled)
     if (p && piece) movableRef.current?.onMove(p.from + p.to + piece);
   };
-
-  // Esc cancels the picker (and nothing else: it must not also leave a side line).
-  useEffect(() => {
-    if (!pending) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      setPromotion(null);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [!!pending]);
 
   const badgeSquare = lastMove?.[1];
   const pos = badgeSquare ? squarePosition(badgeSquare, orientation) : null;
@@ -292,18 +285,37 @@ export function Board({ fen, orientation, lastMove, classification, arrows, inCh
           ☄️
         </div>
       )}
-      {pending && (
-        <div class="promo-backdrop" onClick={() => choosePromotion(null)}>
-          <div class={`promo cg-wrap ${promotions.length > 4 ? 'promo-many' : ''}`} role="dialog" aria-label="Promote to" onClick={(e) => e.stopPropagation()}>
-            {promotions.map((letter) => (
-              <button key={letter} type="button" class="promo-btn" onClick={() => choosePromotion(letter)} aria-label={`Promote to ${ROLES[letter]}`}>
-                {/* chessground's <piece> element, so its piece-set CSS draws the icon */}
-                {h('piece', { class: `${ROLES[letter]} ${pending.color}` })}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {pending && <PromotionPicker color={pending.color} letters={promotions} onPick={choosePromotion} />}
+    </div>
+  );
+}
+
+type Board3DType = ComponentType<BoardProps & { onFail: () => void }>;
+let board3D: Board3DType | null = null;
+
+/** The board, flat or in 3D (which is only downloaded once somebody turns it on). */
+export function Board(props: BoardProps) {
+  const { view3d } = useBoardPrefs();
+  const [Loaded, setLoaded] = useState<Board3DType | null>(() => board3D);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!view3d || Loaded) return;
+    let live = true;
+    import('./board3d/Board3D').then(
+      (m) => {
+        board3D = m.Board3D;
+        if (live) setLoaded(() => m.Board3D);
+      },
+      () => live && setFailed(true),
+    );
+    return () => void (live = false);
+  }, [view3d]);
+  if (view3d && Loaded && !failed) return <Loaded {...props} onFail={() => setFailed(true)} />;
+  if (!view3d || !failed) return <FlatBoard {...props} />;
+  return (
+    <div class="board-fallback">
+      <FlatBoard {...props} />
+      <p class="board-note">This browser can’t show the 3D board, so here’s the flat one.</p>
     </div>
   );
 }

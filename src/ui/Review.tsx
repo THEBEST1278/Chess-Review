@@ -9,6 +9,8 @@ import { buildReport, positionEval, type GameReport } from '../lib/review';
 import { CLASSIFICATION_ORDER, type Color, type PositionEval } from '../lib/types';
 import { whiteView, type WhiteView } from '../lib/winprob';
 import { Badge } from './Badge';
+import { materialOf } from '../lib/captured';
+import { Captured } from './Captured';
 import { Board, type Arrow } from './Board';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
@@ -242,6 +244,14 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
     arrows.push({ from: best.slice(0, 2), to: best.slice(2, 4), classification: 'best' });
     if (!shownReport.evaluation.playedIsBest) arrows.push({ from: shownMove.from, to: shownMove.to, classification: shownReport.classification });
   }
+  const material = materialOf(game.fens[0], fen);
+  const materialRow = (c: Color) => (
+    <div class="material-row">
+      <span class={`piece-dot piece-dot-${c}`} aria-hidden="true" />
+      <span class="material-name">{players[c].name}</span>
+      <Captured material={material} color={c} />
+    </div>
+  );
   const dests = legalDests(fen); // ~1 ms; computed here because hooks can't follow the early return above
 
   const bestSan = move && moveReport ? uciToSan(move.fenBefore, moveReport.evaluation.bestMove) : '';
@@ -337,7 +347,8 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
         <StatusLine status={status} report={report} depth={depth} flavor={flavor} />
       </header>
 
-      <section class="board-col">
+      <section class="board-col review-board">
+        {materialRow(orientation === 'white' ? 'b' : 'w')}
         <div class="board-row">
           {boardPrefs.evalBar && <EvalBar view={shownView} orientation={orientation} />}
           <Board
@@ -351,6 +362,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
             movable={{ color: ex.movableColor, dests, isPromotion: (from, to) => isPromotion(fen, from, to), onMove: ex.play }}
           />
         </div>
+        {materialRow(orientation === 'white' ? 'w' : 'b')}
         <nav class="controls" aria-label="Move navigation">
           <button class="btn icon" onClick={() => goMain(0)} disabled={!xs && ply === 0} title="First move (Home)" aria-label="First move">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-8 7 8 7z" /></svg>

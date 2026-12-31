@@ -27,12 +27,14 @@
     "@lichess-org/chessground": "10.1.1",
     "chess.js": "^1.4.0",
     "preact": "^10.29.8",
-    "stockfish": "^19.0.1"
+    "stockfish": "^19.0.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^22.20.5",
+    "@types/three": "^0.188.0",
     "fake-indexeddb": "^6.2.7",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",

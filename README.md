@@ -165,6 +165,13 @@ end · `Esc` leaves a side line · `F` flips the board.
 
 ## Board settings
 
+**3D board**: a real 3D board with its own modelled pieces, variant pieces included. Drag an empty part of it to look around.
+It is drawn with three.js, bundled with the app and only downloaded once 3D is switched on (`src/ui/board3d/`). The Custom
+board editor stays flat, and so does the board on browsers without WebGL.
+
+**Material counter**: each end of the board shows the pieces that player has taken and how far ahead they are
+(`src/lib/captured.ts`). A frog counts 2 and a wildebeest 5.
+
 The gear button (top bar, next to the board controls, or **Board** during a game) opens the
 board settings: 10 color themes plus custom colors, 9 piece sets, and view options
 (coordinates, legal-move dots, last-move highlight, best-move arrows, move badges, eval
@@ -181,3 +188,5 @@ Maxime Chupin (GPLv3+), Fantasy/Spatial/Celtic by Maurizio Monge (MIT), Pixel by
 
 App code: GPL-3.0-or-later (it bundles Stockfish, Fairy-Stockfish and chessground, all GPL-3.0).
 Openings dataset: CC0. Fonts: Manrope and JetBrains Mono (OFL), bundled via Fontsource.
+
+three.js: MIT.

@@ -283,3 +283,42 @@
 @media (prefers-reduced-motion: reduce) {
   .board-meteor { animation: none; }
 }
+
+/* The 3D board draws itself; only the badge, picker and reset button float above it. */
+.board.board-3d {
+  background: radial-gradient(ellipse at 50% 42%, #2a313b, #14181e 72%);
+}
+.board-3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  cursor: grab;
+  /* A finger on the board plays or looks around; it never scrolls the page. */
+  touch-action: none;
+}
+.board-3d canvas:active {
+  cursor: grabbing;
+}
+.board-3d .board-badge {
+  pointer-events: none;
+}
+.board-reset {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 5;
+}
+.board-fallback {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.board-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.settings-note {
+  margin: 8px 0;
+  font-size: 13px;
+}

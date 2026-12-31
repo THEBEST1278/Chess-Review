@@ -10,7 +10,10 @@ import { openBoardSettings } from './BoardSettings';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
 import { isTyping } from './theme';
-import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, useLanding, useReplay, viewGame, withLuck } from './variantView';
+import { Captured } from './Captured';
+import { materialOf } from '../lib/captured';
+import { toFen } from '../lib/variantRules';
+import { START, BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, useLanding, useReplay, viewGame, withLuck } from './variantView';
 
 /** A two-player game on one device, saved in localStorage after every move. */
 export interface FriendGame {
@@ -84,6 +87,8 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
   const snailInfo = snailState(variant, shown?.fenAfter ?? variant?.startFen ?? '', !!result);
   const owner = (c: Color) => ({ name: names[c], own: `${names[c]}’s` });
   const shownFen = landed ? boardFen(landed) : canReplay ? revealed(shown?.fenAfter ?? variant!.startFen) : fen;
+  const startFen = variant?.startFen ?? START;
+  const material = materialOf(startFen, landed ? toFen(landed) : (shown?.fenAfter ?? startFen));
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.autoFlip ? toMove : 'white');
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
 
@@ -117,7 +122,10 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
       <span class={`you-avatar piece-dot-${c}`} aria-hidden="true" />
       <div class="player-id">
         <span class="player-name">{names[c]}</span>
-        <span class="player-rating">{c === 'w' ? 'White' : 'Black'}</span>
+        <span class="player-rating">
+          {c === 'w' ? 'White' : 'Black'}
+          <Captured material={material} color={c} />
+        </span>
       </div>
       {!result && turn === c && <span class="turn-chip">Your turn</span>}
       {variant?.roulette && <RouletteCount moves={moves.slice(0, canReplay ? at : undefined)} color={c} />}

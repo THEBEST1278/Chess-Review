@@ -12,6 +12,8 @@ import { save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { searchWithSnails, snailPlan } from '../lib/snail';
 import { disguise, parseFen, squareName, toFen } from '../lib/variantRules';
+import { Captured } from './Captured';
+import { foggedMaterial, materialOf } from '../lib/captured';
 import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, START, useLanding, useReplay, viewGame, withLuck } from './variantView';
 import { Board } from './Board';
 import { MoveList } from './MoveList';
@@ -201,6 +203,10 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const outcome = result ? (result.winner === null ? 'draw' : result.winner === you ? 'win' : 'loss') : null;
 
   const losses = (c: Color) => variant?.roulette && <RouletteCount moves={moves.slice(0, canReplay ? at : undefined)} color={c} />;
+  // What is left on the board shown (while a piece is about to blow up, that is still there).
+  const startFen = initial.startFen ?? variant?.startFen ?? START;
+  const shownFen = landed ? toFen(landed) : (shown?.fenAfter ?? startFen);
+  const material = fogged ? foggedMaterial(startFen, shownFen, plies, you) : materialOf(startFen, shownFen);
   const secretNews = variant?.secretQueen ? secretQueenNews(shown, you, result && initial.startFen) : [];
   // The snails as they stand in the position on the board.
   const snailInfo = snailState(variant, (canReplay ? replayed : last)?.fenAfter ?? initial.startFen ?? variant?.startFen ?? '', !!result);
@@ -220,6 +226,7 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
         <span class="player-name">Stockfish</span>
         <span class="player-rating">
           Level {level.level} · {level.name}
+          <Captured material={material} color={you === 'w' ? 'b' : 'w'} />
         </span>
       </div>
       <span class="thinking-dots" aria-hidden={!thinking}>
@@ -236,7 +243,10 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
       <span class={`you-avatar piece-dot-${you}`} aria-hidden="true" />
       <div class="player-id">
         <span class="player-name">You</span>
-        <span class="player-rating">Playing {you === 'w' ? 'White' : 'Black'}</span>
+        <span class="player-rating">
+          Playing {you === 'w' ? 'White' : 'Black'}
+          <Captured material={material} color={you} />
+        </span>
       </div>
       {losses(you)}
     </div>
