@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ANALYSIS_PRESETS, type AnalysisPreset } from '../config/classification';
 import { LITE_ENGINE, loadEngineFlavors, type EngineFlavor } from '../engine/pool';
-import { formatTimeControl, isValidUsername, normalizeUsername, playerColor, SiteError, type SiteGame } from '../lib/games';
+import { isValidUsername, normalizeUsername, SiteError } from '../lib/games';
 import { isLoginReturn, lichessUser } from '../lib/lichessAuth';
 import { CUSTOM_ID } from '../lib/custom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
@@ -12,6 +12,7 @@ import { load, save } from '../lib/storage';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
 import { clearLive, liveGameId, useLiveGame } from './liveGame';
+import { sourceFromSite } from './gameSource';
 import { Home, type Filters, type HomeTab, type ListState } from './Home';
 import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
 import { Online } from './Online';
@@ -30,19 +31,6 @@ const gameForHash = () =>
   location.hash === '#play' ? unfinishedGame(SAVED_GAME_KEY) : location.hash === '#variant' ? unfinishedGame(SAVED_VARIANT_KEY) : null;
 
 const EMPTY_LIST: ListState = { username: '', games: [], variants: 0, since: '', next: null, loading: false, error: null };
-
-function sourceFromSite(g: SiteGame, username: string): GameSource {
-  const date = new Date(g.endTime * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  return {
-    id: g.url,
-    url: g.url,
-    pgn: g.pgn,
-    white: { name: g.white.username, rating: g.white.rating },
-    black: { name: g.black.username, rating: g.black.rating },
-    userColor: playerColor(g, username) ?? undefined,
-    subtitle: `${g.timeClass[0].toUpperCase() + g.timeClass.slice(1)} · ${formatTimeControl(g.timeControl)} · ${date}${g.rated ? '' : ' · unrated'}`,
-  };
-}
 
 function sourceFromPgn(pgn: string, rememberedUsers: string[]): GameSource {
   const game = parseGame(pgn);
@@ -89,6 +77,8 @@ export function App() {
   const [siteId, setSiteId] = useState<SiteId>(() => (load<string>('site', 'chesscom') === 'lichess' ? 'lichess' : 'chesscom'));
   const site = SITES[siteId];
   const abort = useRef<AbortController | null>(null);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
   const listRef = useRef(list);
   listRef.current = list;
 
@@ -102,6 +92,8 @@ export function App() {
   useEffect(() => {
     const onPop = () => {
       if (location.hash !== '#review') setSource(null);
+      // Practice from a review was refreshed: the review is gone, so this is home.
+      else if (!sourceRef.current) history.replaceState(null, '', location.pathname + location.search);
       if (!/^#(play|variant)$/.test(location.hash)) setPlay(null);
       if (!/^#(friend|playground)$/.test(location.hash)) setFriend(null);
       if (location.hash !== '#online') setOnline(null);
@@ -223,7 +215,7 @@ export function App() {
   const startTrain = (s: TrainSession) => {
     if (refused()) return;
     saveSession(s);
-    setTab('train');
+    if (!source) setTab('train');
     if (!train) history.pushState(null, '', '#train');
     setTrain(s);
     window.scrollTo(0, 0);
@@ -284,6 +276,8 @@ export function App() {
               window.scrollTo(0, 0);
             }}
             onReview={(g) => reviewPlayed(sourceFromSite(g, lichessUser()?.name ?? ''))} onExit={back} />
+        ) : train ? (
+          <Train session={train} flavor={flavor} onSession={startTrain} onExit={back} />
         ) : source ? (
           <Review
             key={source.id}
@@ -300,6 +294,7 @@ export function App() {
               save('engine', f.id);
             }}
             onBack={back}
+            onPractice={(game) => startTrain({ kind: 'mistakes', game })}
           />
         ) : play ? (
           <Play
@@ -312,8 +307,6 @@ export function App() {
               back();
             }}
           />
-        ) : train ? (
-          <Train session={train} flavor={flavor} onSession={startTrain} onExit={back} />
         ) : friend ? (
           <Friend key={friend.startedAt} initial={friend} onReview={reviewPlayed} onNewGame={back} />
         ) : (
@@ -330,6 +323,7 @@ export function App() {
             tab={tab}
             onTab={setTab}
             onTrain={startTrain}
+            flavor={flavor}
             playHub={{
               mode: playMode,
               onMode: setPlayMode,

@@ -6,6 +6,7 @@ import { isPromotion, legalDests } from '../lib/explore';
 import { detectBook, loadOpeningBook, type BookInfo } from '../lib/openings';
 import { parseGame, PgnError, sideToMove, uciLineToSan, uciToSan, type ParsedGame, type Ply } from '../lib/pgn';
 import { buildReport, positionEval, type GameReport } from '../lib/review';
+import { mistakesOf } from '../lib/mistakes';
 import { siteOfUrl } from '../lib/sites';
 import { CLASSIFICATION_ORDER, type Color, type PositionEval } from '../lib/types';
 import { whiteView, type WhiteView } from '../lib/winprob';
@@ -17,6 +18,7 @@ import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { ExplorePanel } from './ExplorePanel';
 import { MoveList } from './MoveList';
+import { loadMistakes, markChecked, saveMistakes } from './train/progress';
 import { useAnalysis, type AnalysisStatus } from './useAnalysis';
 import { isTyping } from './theme';
 import { useExplore } from './useExplore';
@@ -43,6 +45,8 @@ interface Props {
   flavor: EngineFlavor;
   onFlavor: (f: EngineFlavor) => void;
   onBack: () => void;
+  /** Practice the mistakes of this game. */
+  onPractice: (gameId: string) => void;
 }
 
 const EMPTY_BOOK: BookInfo = { isBook: [], openingAtPly: [], opening: undefined };
@@ -126,7 +130,7 @@ function StatusLine({ status, report, depth, flavor }: { status: AnalysisStatus;
   );
 }
 
-export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, onBack }: Props) {
+export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, onBack, onPractice }: Props) {
   const parsed = useMemo(() => {
     try {
       return { game: parseGame(source.pgn), error: null };
@@ -164,6 +168,17 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
     [game, evals, book],
   );
   const views = useMemo(() => (game ? game.fens.map((_, i) => viewAt(game, evals, i)) : []), [game, evals]);
+
+  // Your mistakes become practice puzzles (Train → My games).
+  const [mistakes, setMistakes] = useState(0);
+  useEffect(() => {
+    const you = source.userColor;
+    if (!you || !game || !report?.complete) return setMistakes(0);
+    const [mine, rival] = you === 'w' ? [source.white, source.black] : [source.black, source.white];
+    saveMistakes(source.id, mistakesOf(game, report, { id: source.id, color: you, player: mine.name, rival: rival.name }, Date.now()));
+    markChecked(source.id);
+    setMistakes(loadMistakes().filter((m) => m.game === source.id && !m.gone).length);
+  }, [report]);
 
   const last = game ? game.plies.length : 0;
   const go = (p: number) => setPly(Math.max(0, Math.min(last, p)));
@@ -342,6 +357,11 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
               <a class="btn btn-ghost" href={source.url} target="_blank" rel="noopener noreferrer">
                 {siteOfUrl(source.url)?.name ?? 'Original'} ↗
               </a>
+            )}
+            {mistakes > 0 && (
+              <button class="btn" onClick={() => onPractice(source.id)}>
+                Practice {mistakes} mistake{mistakes === 1 ? '' : 's'}
+              </button>
             )}
           </div>
         </div>

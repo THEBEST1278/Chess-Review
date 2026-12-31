@@ -2,23 +2,26 @@ import { useState } from 'preact/hooks';
 import { ENDGAMES } from '../../config/endgames';
 import { OPENINGS } from '../../config/openings';
 import { PUZZLE_THEMES, START_RATINGS } from '../../config/puzzles';
+import type { EngineFlavor } from '../../engine/pool';
 import { allLines, isDue, linesOf, ownDrill, readOwnLine, whenDue, type DrillLine } from '../../lib/drill';
 import { newProgress } from '../../lib/puzzles';
 import { load, save } from '../../lib/storage';
 import type { Color } from '../../lib/types';
 import { CARDS_KEY, loadCards, loadEndgames, loadOwnLines, OWN_LINES_KEY, PROGRESS_KEY, savedProgress } from './progress';
+import { MistakeHub } from './MistakeHub';
 import type { TrainSession } from './Train';
 
-type Mode = 'puzzles' | 'openings' | 'endgames';
+type Mode = 'puzzles' | 'mistakes' | 'openings' | 'endgames';
 const MODES: [Mode, string][] = [
   ['puzzles', 'Puzzles'],
+  ['mistakes', 'My games'],
   ['openings', 'Openings'],
   ['endgames', 'Endgames'],
 ];
 
 type Start = (s: TrainSession) => void;
 
-export function TrainHub({ onStart }: { onStart: Start }) {
+export function TrainHub({ flavor, onStart }: { flavor: EngineFlavor; onStart: Start }) {
   const [mode, setMode] = useState<Mode>(() => {
     const m = load<Mode>('trainMode', 'puzzles');
     return MODES.some(([id]) => id === m) ? m : 'puzzles';
@@ -42,7 +45,7 @@ export function TrainHub({ onStart }: { onStart: Start }) {
           </button>
         ))}
       </div>
-      {mode === 'puzzles' ? <PuzzleHub onStart={onStart} /> : mode === 'openings' ? <OpeningHub onStart={onStart} /> : <EndgameHub onStart={onStart} />}
+      {mode === 'puzzles' ? <PuzzleHub onStart={onStart} /> : mode === 'mistakes' ? <MistakeHub flavor={flavor} onStart={onStart} /> : mode === 'openings' ? <OpeningHub onStart={onStart} /> : <EndgameHub onStart={onStart} />}
     </>
   );
 }

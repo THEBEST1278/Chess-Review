@@ -183,6 +183,9 @@ The **Train** tab has three kinds of practice. Progress stays in this browser.
 - **Puzzles**: 5,206 of them, bundled from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0) by
   `scripts/build-puzzles.mjs`: for each theme an even spread of ratings, popular ones only. Your rating
   picks the next puzzle; only the first try counts, and any checkmate is accepted.
+- **My games**: the mistakes, blunders and missed chances of your reviewed games, as puzzles
+  (`src/lib/mistakes.ts`). "Check 5 games" looks through your latest games at Fast depth. Any move about
+  as good as the best one counts, and solved ones come back like the openings do.
 - **Openings**: lines in `src/config/openings.ts`, or your own. Follow the arrows once, then play from
   memory. A clean run brings the line back after 1, 3, 7, 16, 35 and 90 days (`src/lib/drill.ts`).
 - **Endgames**: positions in `src/config/endgames.ts` against full-strength Stockfish, which points out

@@ -22,6 +22,35 @@ function getPool(flavor: EngineFlavor): EnginePool {
   return (pool ??= new EnginePool(flavor));
 }
 
+interface Watch {
+  onStart?: (handle: RunHandle, workers: number) => void;
+  onLoad?: (percent?: number) => void;
+  onResult?: (index: number, result: PositionEval) => void;
+}
+
+/** Run every position of a game through the engine pool and cache the result. Rejects when aborted. */
+export async function analyzeGame(game: ParsedGame, gameId: string, depth: number, flavor: EngineFlavor, signal: AbortSignal, watch: Watch): Promise<PositionEval[]> {
+  const engines = getPool(flavor);
+  await engines.start((p) => !signal.aborted && watch.onLoad?.(p.percent));
+  signal.throwIfAborted();
+  const results: PositionEval[] = new Array(game.fens.length);
+  const indices = game.fens.map((_, i) => i).filter((i) => !(i === game.plies.length && game.finalTerminal));
+  const handle = engines.run({ startFen: game.startFen, uciMoves: game.plies.map((p) => p.uci) }, indices, depth, (i, result) => {
+    results[i] = result;
+    watch.onResult?.(i, result);
+  });
+  watch.onStart?.(handle, engines.workerCount);
+  signal.addEventListener('abort', handle.cancel);
+  try {
+    await handle.done;
+  } finally {
+    signal.removeEventListener('abort', handle.cancel);
+  }
+  signal.throwIfAborted();
+  await putCached(cacheKey(gameId, flavor.id, depth), results);
+  return results;
+}
+
 export function useAnalysis(game: ParsedGame | null, gameId: string, depth: number, flavor: EngineFlavor) {
   const [evals, setEvals] = useState<(PositionEval | undefined)[]>([]);
   const [status, setStatus] = useState<AnalysisStatus>({ phase: 'idle' });
@@ -29,14 +58,14 @@ export function useAnalysis(game: ParsedGame | null, gameId: string, depth: numb
 
   useEffect(() => {
     if (!game) return;
-    let cancelled = false;
+    const ctl = new AbortController();
+    const { signal } = ctl;
     const buffer: (PositionEval | undefined)[] = new Array(game.fens.length);
     setEvals([]);
-    const key = cacheKey(gameId, flavor.id, depth);
 
     (async () => {
-      const cached = await getCached(key);
-      if (cancelled) return;
+      const cached = await getCached(cacheKey(gameId, flavor.id, depth));
+      if (signal.aborted) return;
       if (cached && cached.length === game.fens.length) {
         setEvals(cached);
         setStatus({ phase: 'done', fromCache: true });
@@ -44,36 +73,33 @@ export function useAnalysis(game: ParsedGame | null, gameId: string, depth: numb
       }
 
       setStatus({ phase: 'loading-engine' });
-      const engines = getPool(flavor);
-      await engines.start((p) => !cancelled && setStatus({ phase: 'loading-engine', percent: p.percent }));
-      if (cancelled) return;
-      setStatus({ phase: 'analyzing', workers: engines.workerCount });
-
-      const started = performance.now();
-      const indices = game.fens.map((_, i) => i).filter((i) => !(i === game.plies.length && game.finalTerminal));
+      let started = 0;
       let frame = 0;
       const flush = () => {
         frame = 0;
-        if (!cancelled) setEvals(buffer.slice());
+        if (!signal.aborted) setEvals(buffer.slice());
       };
-      const handle = engines.run({ startFen: game.startFen, uciMoves: game.plies.map((p) => p.uci) }, indices, depth, (i, result) => {
-        buffer[i] = result;
-        frame ||= requestAnimationFrame(flush);
+      await analyzeGame(game, gameId, depth, flavor, signal, {
+        onLoad: (percent) => setStatus({ phase: 'loading-engine', percent }),
+        onStart: (handle, workers) => {
+          run.current = handle;
+          started = performance.now();
+          setStatus({ phase: 'analyzing', workers });
+        },
+        onResult: (i, result) => {
+          buffer[i] = result;
+          frame ||= requestAnimationFrame(flush);
+        },
       });
-      run.current = handle;
-      await handle.done;
-      if (cancelled) return;
       if (frame) cancelAnimationFrame(frame);
       flush();
       setStatus({ phase: 'done', fromCache: false, seconds: (performance.now() - started) / 1000 });
-      await putCached(key, buffer as PositionEval[]);
     })().catch((err: Error) => {
-      if (!cancelled) setStatus({ phase: 'error', message: err.message });
+      if (!signal.aborted) setStatus({ phase: 'error', message: err.message });
     });
 
     return () => {
-      cancelled = true;
-      run.current?.cancel();
+      ctl.abort();
       run.current = null;
     };
   }, [game, gameId, depth, flavor.id]);

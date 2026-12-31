@@ -10,6 +10,7 @@ import {
 } from '../lib/games';
 import { parseGame, PgnError } from '../lib/pgn';
 import { SITES, type More, type Site, type SiteId } from '../lib/sites';
+import type { EngineFlavor } from '../engine/pool';
 import { load } from '../lib/storage';
 import { PlayHub, type PlayHubProps } from './PlayHub';
 import type { TrainSession } from './train/Train';
@@ -49,6 +50,7 @@ interface Props {
   onTab: (t: HomeTab) => void;
   playHub: PlayHubProps;
   onTrain: (s: TrainSession) => void;
+  flavor: EngineFlavor;
 }
 
 const TIME_LABELS: Record<TimeClass, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', daily: 'Daily' };
@@ -208,7 +210,7 @@ export function Home(props: Props) {
         ) : tab === 'play' ? (
           <PlayHub {...props.playHub} />
         ) : tab === 'train' ? (
-          <TrainHub onStart={props.onTrain} />
+          <TrainHub flavor={props.flavor} onStart={props.onTrain} />
         ) : (
           <div class="pgn-box">
             <textarea
