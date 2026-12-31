@@ -23,7 +23,7 @@ export function appendUserMove(moves: string[], uci: string, userColor: Color, s
   return legalUcis(chess.fen()).includes(uci) ? [...moves, uci] : moves;
 }
 
-export type ResultReason = 'checkmate' | 'stalemate' | 'repetition' | 'insufficient' | 'fifty-move' | 'resignation' | 'agreement' | 'king-capture' | 'snail' | 'explosion';
+export type ResultReason = 'checkmate' | 'stalemate' | 'repetition' | 'insufficient' | 'fifty-move' | 'resignation' | 'agreement' | 'king-capture' | 'snail' | 'explosion' | 'timeout';
 
 export interface PlayResult {
   result: '1-0' | '0-1' | '1/2-1/2';
@@ -60,6 +60,7 @@ const DRAW_TEXT: Record<string, string> = {
   repetition: 'Draw by repetition',
   insufficient: 'Draw by insufficient material',
   'fifty-move': 'Draw by the fifty-move rule',
+  timeout: 'Out of time, but not enough pieces left to win',
 };
 
 /** "You won by checkmate", "Stockfish won by checkmate", "You resigned", "Draw by stalemate". */
@@ -67,6 +68,7 @@ export function describeResult(r: PlayResult, userColor: Color, bot = 'Stockfish
   if (r.reason === 'resignation') return 'You resigned';
   if (r.reason === 'snail') return r.winner === null ? 'The snails caught both kings' : `The snail caught ${r.winner === userColor ? `${bot}’s` : 'your'} king`;
   if (r.winner === null) return DRAW_TEXT[r.reason] ?? 'Draw';
+  if (r.reason === 'timeout') return `${r.winner === userColor ? bot : 'You'} ran out of time`;
   return `${r.winner === userColor ? 'You' : bot} won by ${r.reason === 'king-capture' ? 'capturing the king' : r.reason === 'explosion' ? 'blowing up the king' : r.reason}`;
 }
 
@@ -75,6 +77,7 @@ export function describeFriendResult(r: PlayResult, names: Record<Color, string>
   if (r.reason === 'snail') return r.winner === null ? 'The snails caught both kings' : `The snail caught ${names[r.winner === 'w' ? 'b' : 'w']}’s king`;
   if (r.winner === null) return DRAW_TEXT[r.reason] ?? 'Draw';
   if (r.reason === 'resignation') return `${names[r.winner === 'w' ? 'b' : 'w']} resigned`;
+  if (r.reason === 'timeout') return `${names[r.winner === 'w' ? 'b' : 'w']} ran out of time`;
   return `${names[r.winner]} won by ${r.reason === 'explosion' ? 'blowing up the king' : r.reason}`;
 }
 

@@ -16,6 +16,8 @@ import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type Frien
 import { clearLive, liveGameId, useLiveGame } from './liveGame';
 import { sourceFromSite } from './gameSource';
 import { MuteButton } from './MuteButton';
+import { newClock } from '../lib/clock';
+import { loadMinutes } from './clock';
 import { DailyToast } from './daily';
 import { Nav } from './Nav';
 import { pickColor, type ColorChoice } from './PlaySetup';
@@ -37,7 +39,7 @@ const gameForHash = () =>
   location.hash === '#play' ? unfinishedGame(SAVED_GAME_KEY) : location.hash === '#variant' ? unfinishedGame(SAVED_VARIANT_KEY) : null;
 
 /** Against a character, with the color picked last. */
-const newGame = (persona: string): SavedGame => ({ color: pickColor(load<ColorChoice>('playColor', 'w')), level: load('playLevel', 3), persona, moves: [], resigned: false, startedAt: Date.now() });
+const newGame = (persona: string): SavedGame => ({ color: pickColor(load<ColorChoice>('playColor', 'w')), level: load('playLevel', 3), persona, clock: newClock(loadMinutes()), moves: [], resigned: false, startedAt: Date.now() });
 
 const TAB_KEY = 'ply-tab';
 function lastTab(): HomeTab {
@@ -382,7 +384,7 @@ export function App() {
               mode: playMode,
               onMode: setPlayMode,
               savedGame: (tab === 'home' || (tab === 'play' && playMode === 'stockfish')) ? unfinishedGame(SAVED_GAME_KEY) : null,
-              onPlay: (color, level, persona) => startPlay({ color, level, persona, moves: [], resigned: false, startedAt: Date.now() }),
+              onPlay: (color, level, persona, minutes = 0) => startPlay({ color, level, persona, clock: newClock(minutes), moves: [], resigned: false, startedAt: Date.now() }),
               onResume: () => {
                 const g = unfinishedGame(SAVED_GAME_KEY);
                 if (g) startPlay(g);

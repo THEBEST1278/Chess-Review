@@ -186,6 +186,11 @@ They form a ladder (`src/lib/ladder.ts`): beating one unlocks the next, and beat
 of each. "Play anyone, in any order" turns the locks off.
 The ladder is drawn as a road (`src/lib/path.ts`, `src/ui/LadderPath.tsx`) that your pawn climbs, becoming a queen at the end.
 
+## Clocks
+
+Normal games against Stockfish, the characters or a friend can have 3, 5 or 10 minutes a side (`src/lib/clock.ts`). The first
+move is free, the clock stops while the game is off screen, and each character spends time at its own pace.
+
 ## Daily goal
 
 The home screen keeps a small goal for each day (`src/lib/daily.ts`), such as 5 puzzles or 1 game, and counts the days in a row.

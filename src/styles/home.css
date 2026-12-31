@@ -13,13 +13,16 @@
   cursor: pointer;
   transition: color 0.15s;
 }
-.tabs button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .tabs button:hover {
+    color: var(--text);
+  }
 }
 .tabs button.on {
   color: var(--accent-2);
 }
 .tab-icon {
+  border: 1px solid var(--gold-soft);
   display: grid;
   place-items: center;
   border-radius: 999px;
@@ -33,6 +36,9 @@
   stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.tabs .on .tab-icon {
+  border-color: var(--accent);
 }
 .tabs .on .tab-icon svg {
   fill: rgba(226, 181, 90, 0.22);
@@ -93,9 +99,14 @@
     min-height: min(560px, calc(100svh - 110px));
     padding-top: 10px;
   }
+  .tab-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
   .tabs button {
     gap: 13px;
-    padding: 11px 14px;
+    padding: 6px 10px;
     border-radius: 13px;
     font-size: 15px;
     text-align: left;
@@ -216,7 +227,7 @@
 }
 .rival-other {
   background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: var(--gold);
 }
 .rival .persona-face {
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
@@ -270,8 +281,10 @@
   font-weight: 700;
   cursor: pointer;
 }
-.dash-more:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .dash-more:hover {
+    text-decoration: underline;
+  }
 }
 .tiles {
   display: grid;
@@ -287,7 +300,7 @@
   gap: 14px;
   min-width: 0;
   padding: 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--gold-soft);
   border-radius: 18px;
   background: linear-gradient(150deg, color-mix(in srgb, var(--hue) 13%, var(--surface)), var(--surface) 62%);
   color: var(--text);
@@ -295,18 +308,23 @@
   cursor: pointer;
   transition: transform 0.15s var(--ease), border-color 0.15s;
 }
-.tile:hover,
-.form-card:hover,
-.dash-resume:hover {
-  border-color: color-mix(in srgb, var(--hue, var(--accent)) 50%, var(--line));
+@media (hover: hover) {
+  .tile:hover,
+  .form-card:hover,
+  .dash-resume:hover {
+    border-color: color-mix(in srgb, var(--hue, var(--accent)) 50%, var(--line));
+  }
 }
-.tile:hover {
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .tile:hover {
+    transform: translateY(-2px);
+  }
 }
 .tile:active {
   transform: scale(0.98);
 }
 .tile-icon {
+  border: 1px solid var(--gold);
   display: grid;
   place-items: center;
   width: 40px;
@@ -345,7 +363,7 @@
   gap: 14px;
   width: 100%;
   padding: 14px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--gold-soft);
   border-radius: 18px;
   background: var(--surface);
   color: var(--text);
@@ -394,8 +412,10 @@
   font-weight: 600;
   cursor: pointer;
 }
-.dash-app:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .dash-app:hover {
+    color: var(--text);
+  }
 }
 
 @media (max-width: 520px) {
@@ -503,6 +523,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .daily-pick .chips {
+  flex-wrap: wrap;
   margin-top: 12px;
 }
 .daily-ring {

@@ -11,6 +11,9 @@
   --accent: #e2b55a;
   --accent-2: #f0c977;
   --accent-ink: #1b1508;
+  /* Around everything you can press, like the logo. */
+  --gold: rgba(226, 181, 90, 0.85);
+  --gold-soft: rgba(226, 181, 90, 0.55);
   --ink: #0c0f14;
   --win: #45b54d;
   --loss: #e8453c;
@@ -52,8 +55,10 @@ a {
   color: var(--accent-2);
   text-decoration: none;
 }
-a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  a:hover {
+    text-decoration: underline;
+  }
 }
 
 button {
@@ -184,7 +189,7 @@ main {
   min-height: 40px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   background: var(--surface-2);
   font-weight: 700;
   cursor: pointer;
@@ -194,10 +199,12 @@ main {
     transform 0.1s var(--ease),
     opacity 0.15s;
 }
-.btn:hover:not(:disabled) {
-  background: var(--surface-3);
-  border-color: #3c4350;
-  text-decoration: none;
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-3);
+    border-color: var(--accent);
+    text-decoration: none;
+  }
 }
 .btn:active:not(:disabled) {
   transform: translateY(1px);
@@ -211,13 +218,15 @@ main {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-2);
-  border-color: var(--accent-2);
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-2);
+    border-color: var(--accent-2);
+  }
 }
 .btn-ghost {
   background: transparent;
-  border-color: transparent;
+  border-color: var(--gold-soft);
   color: var(--text-2);
 }
 .btn.icon {
@@ -246,7 +255,7 @@ main {
   min-height: 36px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -431,7 +440,7 @@ main {
   min-height: 34px;
   padding: 0 13px;
   border-radius: 999px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   background: var(--surface);
   color: var(--text-2);
   font-weight: 700;
@@ -439,9 +448,11 @@ main {
   cursor: pointer;
   transition: all 0.15s var(--ease);
 }
-.chip:hover {
-  color: var(--text);
-  border-color: #3c4350;
+@media (hover: hover) {
+  .chip:hover {
+    color: var(--text);
+    border-color: var(--accent);
+  }
 }
 .chip.on {
   background: rgba(226, 181, 90, 0.13);
@@ -476,7 +487,7 @@ main {
   padding: 14px 16px 13px 20px;
   text-align: left;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--gold-soft);
   border-radius: var(--radius);
   cursor: pointer;
   overflow: hidden;
@@ -487,10 +498,12 @@ main {
     background 0.18s var(--ease);
   animation: rise 0.35s var(--ease) both;
 }
-.game:hover {
-  transform: translateY(-2px);
-  border-color: var(--line-2);
-  background: var(--surface-2);
+@media (hover: hover) {
+  .game:hover {
+    transform: translateY(-2px);
+    border-color: var(--line-2);
+    background: var(--surface-2);
+  }
 }
 .game-strip {
   position: absolute;
@@ -574,8 +587,10 @@ main {
   background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%) 0 0 / 300% 100%;
   animation: shimmer 1.3s linear infinite;
 }
-.skeleton:hover {
-  transform: none;
+@media (hover: hover) {
+  .skeleton:hover {
+    transform: none;
+  }
 }
 
 .load-older {
@@ -762,7 +777,7 @@ main {
   gap: 2px;
   border-radius: 10px;
   background: var(--surface-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--gold-soft);
 }
 .seg button {
   border: 0;
@@ -1145,8 +1160,10 @@ main {
   font-size: 14px;
   transition: background 0.12s;
 }
-.mv:hover {
-  background: var(--surface-3);
+@media (hover: hover) {
+  .mv:hover {
+    background: var(--surface-3);
+  }
 }
 .mv.active {
   background: rgba(226, 181, 90, 0.14);
@@ -1156,8 +1173,10 @@ main {
   color: var(--text-3);
   cursor: default;
 }
-.mv-empty:hover {
-  background: transparent;
+@media (hover: hover) {
+  .mv-empty:hover {
+    background: transparent;
+  }
 }
 .mv-badge {
   display: inline-flex;
@@ -1443,9 +1462,11 @@ main {
   border-color: rgba(232, 69, 60, 0.6);
   color: #ff9d97;
 }
-.btn-danger:hover:not(:disabled) {
-  background: rgba(232, 69, 60, 0.26);
-  border-color: var(--loss);
+@media (hover: hover) {
+  .btn-danger:hover:not(:disabled) {
+    background: rgba(232, 69, 60, 0.26);
+    border-color: var(--loss);
+  }
 }
 
 .switch {
@@ -1558,8 +1579,10 @@ main {
   cursor: pointer;
   transition: background 0.12s;
 }
-.xl-move:hover {
-  background: var(--surface-3);
+@media (hover: hover) {
+  .xl-move:hover {
+    background: var(--surface-3);
+  }
 }
 .xl-move.active {
   background: rgba(226, 181, 90, 0.16);
@@ -1671,16 +1694,18 @@ main {
   aspect-ratio: 1;
   max-height: 52px;
   border-radius: 11px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   background: linear-gradient(to top, rgba(226, 181, 90, calc(var(--lvl) * 0.035)), transparent), var(--surface-2);
   font-weight: 800;
   font-size: 17px;
   cursor: pointer;
   transition: transform 0.12s var(--ease), border-color 0.12s, background 0.12s;
 }
-.level:hover {
-  transform: translateY(-2px);
-  border-color: #3c4350;
+@media (hover: hover) {
+  .level:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+  }
 }
 .level.on {
   background: var(--accent);
@@ -1894,8 +1919,10 @@ main {
 .play .mv {
   cursor: default;
 }
-.play .mv:hover {
-  background: transparent;
+@media (hover: hover) {
+  .play .mv:hover {
+    background: transparent;
+  }
 }
 
 @media (max-width: 900px) {
@@ -2049,15 +2076,17 @@ main {
   gap: 6px;
   padding: 8px 6px;
   border-radius: 11px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   background: var(--surface-2);
   cursor: pointer;
   transition: border-color 0.15s, transform 0.12s var(--ease), background 0.15s;
 }
-.swatch:hover,
-.piece-set:hover {
-  transform: translateY(-1px);
-  border-color: #3c4350;
+@media (hover: hover) {
+  .swatch:hover,
+  .piece-set:hover {
+    transform: translateY(-1px);
+    border-color: var(--accent);
+  }
 }
 .swatch.on,
 .piece-set.on {
@@ -2250,7 +2279,7 @@ main {
   font: inherit;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   border-radius: 16px;
   cursor: pointer;
 }
@@ -2343,7 +2372,7 @@ main {
   font-weight: 700;
   color: var(--text-2);
   background: var(--surface-2);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   border-radius: 21px;
   cursor: pointer;
 }
@@ -2613,8 +2642,10 @@ main {
   font-weight: 700;
   cursor: pointer;
 }
-.chat-hide:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .chat-hide:hover {
+    color: var(--text);
+  }
 }
 .chat-lines {
   max-height: 170px;
@@ -2773,8 +2804,10 @@ main {
   text-align: left;
   cursor: pointer;
 }
-.train-line:hover > :first-child {
-  color: var(--accent-2);
+@media (hover: hover) {
+  .train-line:hover > :first-child {
+    color: var(--accent-2);
+  }
 }
 .train-line .muted {
   flex: none;
@@ -3122,16 +3155,18 @@ main {
   gap: 5px;
   min-width: 0;
   padding: 10px 2px 8px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--gold);
   border-radius: 14px;
   background: var(--surface-2);
   color: var(--text);
   cursor: pointer;
   transition: transform 0.12s var(--ease), border-color 0.12s;
 }
-.persona:hover {
-  transform: translateY(-2px);
-  border-color: #3c4350;
+@media (hover: hover) {
+  .persona:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+  }
 }
 .persona.on {
   border-color: var(--accent);
@@ -3287,7 +3322,10 @@ span.road-end {
   width: 52px !important;
   height: 52px !important;
 }
-.is-path .persona.on {
+.is-path .persona:not(.locked) {
+  box-shadow: 0 0 0 1px var(--gold);
+}
+.is-path .persona.persona.on {
   box-shadow: 0 0 0 2.5px var(--accent);
 }
 .is-path .persona-tag,
@@ -3327,7 +3365,7 @@ span.road-end {
   place-items: center;
   width: 52px;
   height: 52px;
-  border: 2px dashed var(--line-2);
+  border: 2px dashed var(--gold);
   border-radius: 50%;
   color: var(--text-3);
 }

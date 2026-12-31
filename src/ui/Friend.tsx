@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { timeoutResult, type GameClock } from '../lib/clock';
 import { playableWithFriend } from '../config/variants';
 import { isSetup, variantOf, type CustomSetup } from '../lib/custom';
 import { gameFingerprint, parseGame } from '../lib/pgn';
@@ -6,6 +7,7 @@ import { agreedDraw, appendUserMove, buildFriendPgn, describeFriendResult, resig
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { Board } from './Board';
+import { ClockFace, useGameClock } from './clock';
 import { countGame } from './daily';
 import { openBoardSettings } from './BoardSettings';
 import { MoveList } from './MoveList';
@@ -24,8 +26,9 @@ export interface FriendGame {
   autoFlip: boolean;
   moves: string[];
   /** Set when the players ended the game themselves. */
-  ended: { by: 'draw' } | { by: 'resign'; color: Color } | null;
+  ended: { by: 'draw' } | { by: 'resign' | 'time'; color: Color } | null;
   startedAt: number;
+  clock?: GameClock;
   /** Variant id; normal chess when missing. */
   variant?: string;
   /** The playground: this game's own pieces and rules, instead of a variant from the list. */
@@ -42,8 +45,8 @@ const FLIP_DELAY_MS = 450;
 export const isVariantGame = (g: FriendGame) => !!g.variant || !!g.custom;
 export const saveFriendGame = (g: FriendGame) => save(isVariantGame(g) ? VARIANT_FRIEND_GAME_KEY : FRIEND_GAME_KEY, g);
 
-function resultOf(played: PlayResult | null, ended: FriendGame['ended']): PlayResult | null {
-  if (ended) return ended.by === 'draw' ? agreedDraw() : resignation(ended.color);
+function resultOf(played: PlayResult | null, ended: FriendGame['ended'], fen: string): PlayResult | null {
+  if (ended) return ended.by === 'draw' ? agreedDraw() : ended.by === 'time' ? timeoutResult(fen, ended.color) : resignation(ended.color);
   return played;
 }
 
@@ -79,7 +82,7 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
   const { fen, plies, turn, variantGame } = view;
   const { landed, meteor, show } = useLanding(variantGame, moves);
   const toMove = turn === 'w' ? 'white' : 'black';
-  const result = resultOf(view.result, ended);
+  const result = resultOf(view.result, ended, fen);
   const last = plies[plies.length - 1];
   // A finished game with its own rules can't go to the review, so it is replayed here.
   const canReplay = !!variant && !!result && plies.length > 0;
@@ -93,9 +96,11 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.autoFlip ? toMove : 'white');
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
 
-  useEffect(() => {
-    saveFriendGame({ ...initial, moves, ended, autoFlip });
-  }, [moves, ended, autoFlip]);
+  // The first move is free.
+  const running = result || !moves.length ? null : turn;
+  const keep = () => saveFriendGame({ ...initial, moves, ended, autoFlip, clock: clock.current });
+  const clock = useGameClock(initial.clock, { running, audible: () => true, onFlag: (color) => setEnded({ by: 'time', color }), onSave: keep });
+  useEffect(keep, [moves, ended, autoFlip]);
   useEffect(() => {
     if (result) countGame(`f${initial.startedAt}`, moves.length, !ended);
   }, [!!result]);
@@ -131,8 +136,9 @@ export function Friend({ initial, onReview, onNewGame }: Props) {
           <Captured material={material} color={c} />
         </span>
       </div>
-      {!result && turn === c && <span class="turn-chip">Your turn</span>}
+      {!result && turn === c && !clock.current && <span class="turn-chip">Your turn</span>}
       {variant?.roulette && <RouletteCount moves={moves.slice(0, canReplay ? at : undefined)} color={c} />}
+      <ClockFace clock={clock.current} color={c} running={running} />
     </div>
   );
   const bottom: Color = orientation === 'white' ? 'w' : 'b';

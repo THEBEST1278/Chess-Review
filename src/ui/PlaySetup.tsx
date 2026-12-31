@@ -4,6 +4,7 @@ import { BOT_LEVELS, botLevel } from '../config/play';
 import { beatenOf, isBeaten, isOpen, keyTo, nextRival, rematchesOpen } from '../lib/ladder';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
+import { CLOCK_KEY, ClockPick, loadMinutes } from './clock';
 import { LadderPath } from './LadderPath';
 import { loadTrophies, type SavedGame } from './Play';
 
@@ -16,7 +17,7 @@ interface Props {
   disabled?: boolean;
   /** Offer the opponents with a personality too. */
   characters?: boolean;
-  onStart: (color: Color, level: number, persona?: string) => void;
+  onStart: (color: Color, level: number, persona?: string, minutes?: number) => void;
   onResume: () => void;
 }
 
@@ -24,6 +25,7 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
   const [color, setColor] = useState<ColorChoice>(() => load<ColorChoice>('playColor', 'w'));
   const [level, setLevel] = useState<number>(() => load('playLevel', 3));
   const info = botLevel(level);
+  const [minutes, setMinutes] = useState(loadMinutes);
   const [byLevel, setByLevel] = useState(() => load('playByLevel', false));
   const [trophies] = useState(loadTrophies);
   const [anyone, setAnyone] = useState(() => load('playAnyone', false));
@@ -44,7 +46,8 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
     save('playColor', color);
     save('playLevel', level);
     save('playPersona', persona.id);
-    onStart(pickColor(color), level, withPersona ? persona.id : undefined);
+    if (characters) save(CLOCK_KEY, minutes);
+    onStart(pickColor(color), level, withPersona ? persona.id : undefined, characters ? minutes : 0);
   };
 
   return (
@@ -77,6 +80,8 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
           ))}
         </div>
       </div>
+
+      {characters && <ClockPick minutes={minutes} onPick={setMinutes} />}
 
       {characters && (
         <div class="seg" role="radiogroup" aria-label="Kind of opponent">

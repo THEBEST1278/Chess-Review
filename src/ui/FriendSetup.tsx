@@ -1,26 +1,32 @@
 import { useState } from 'preact/hooks';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
+import { CLOCK_KEY, ClockPick, loadMinutes } from './clock';
 import type { FriendGame } from './Friend';
 
 interface Props {
   saved: FriendGame | null;
   /** Starting is not possible right now. */
   disabled?: boolean;
-  onStart: (white: string, black: string, autoFlip: boolean) => void;
+  /** Offer a clock. */
+  timed?: boolean;
+  onStart: (white: string, black: string, autoFlip: boolean, minutes: number) => void;
   onResume: () => void;
 }
 
 /** Names and board turning for a game on one device. */
-export function FriendSetup({ saved, disabled, onStart, onResume }: Props) {
+export function FriendSetup({ saved, disabled, timed, onStart, onResume }: Props) {
   const [names, setNames] = useState(() => load('friendNames', { w: '', b: '' }));
   const [autoFlip, setAutoFlip] = useState(() => load('friendAutoFlip', true));
 
+  const [minutes, setMinutes] = useState(loadMinutes);
+
   const start = (e: Event) => {
     e.preventDefault();
+    if (timed) save(CLOCK_KEY, minutes);
     save('friendNames', names);
     save('friendAutoFlip', autoFlip);
-    onStart(names.w.trim() || 'White', names.b.trim() || 'Black', autoFlip);
+    onStart(names.w.trim() || 'White', names.b.trim() || 'Black', autoFlip, timed ? minutes : 0);
   };
   const field = (c: Color, label: string) => (
     <label class="friend-name">
@@ -59,6 +65,7 @@ export function FriendSetup({ saved, disabled, onStart, onResume }: Props) {
           {field('b', 'Black')}
         </div>
       </div>
+      {timed && <ClockPick minutes={minutes} onPick={setMinutes} />}
       <label class="switch">
         <input type="checkbox" checked={autoFlip} onChange={(e) => setAutoFlip((e.target as HTMLInputElement).checked)} />
         <span class="switch-track" aria-hidden="true" />

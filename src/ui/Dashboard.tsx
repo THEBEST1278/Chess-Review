@@ -10,6 +10,7 @@ import { average, tally } from '../lib/stats';
 import { load, save } from '../lib/storage';
 import { GameCard, type HomeTab, type ListState } from './Home';
 import { PersonaFace } from './PersonaFace';
+import { loadMinutes } from './clock';
 import { DailyCard } from './daily';
 import { loadTrophies } from './Play';
 import type { PlayHubProps, PlayMode } from './PlayHub';
@@ -89,6 +90,7 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
     return allLines(loadOwnLines()).filter((l) => isDue(cards[l.key], now)).length;
   });
   const [stats] = useState(loadStats);
+  const [minutes] = useState(loadMinutes);
 
   const play = (mode: PlayMode) => {
     hub.onMode(mode);
@@ -106,7 +108,7 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
   const start = (p: Persona) => {
     save('playPersona', p.id);
     save('playByLevel', false);
-    hub.onPlay(pickColor(load<ColorChoice>('playColor', 'w')), load('playLevel', 3), p.id);
+    hub.onPlay(pickColor(load<ColorChoice>('playColor', 'w')), load('playLevel', 3), p.id, minutes);
   };
   const others = [
     { game: hub.savedVariantGame, resume: hub.onResumeVariant, name: () => `${variantOf(hub.savedVariantGame!)?.name ?? 'Variant'} vs Stockfish` },
@@ -131,7 +133,7 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
 
       <section class="rival" style={{ '--hue': rival?.color ?? 'var(--accent)' } as Record<string, string>}>
         <div class="rival-text">
-          <span class="rival-kicker">{saved ? 'Your game' : beaten === round.length ? 'You beat them all' : rival?.of ? 'Rematch' : beaten ? 'Next opponent' : 'Your first opponent'}</span>
+          <span class="rival-kicker">{saved ? 'Your game' : beaten === round.length ? 'You beat them all' : rival?.of ? 'Rematch' : beaten ? 'Next opponent' : 'Your first opponent'}{!saved && minutes > 0 && ` · ${minutes} min`}</span>
           <h2>{rival?.name ?? `Stockfish, level ${saved!.level}`}</h2>
           <p>{saved ? `${movesOf(saved.moves.length)} played · you are ${saved.color === 'w' ? 'White' : 'Black'}` : rival!.blurb}</p>
         </div>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { playableWithFriend, VARIANTS, variantById } from '../config/variants';
+import { newClock } from '../lib/clock';
 import { CUSTOM_ID, type CustomSetup } from '../lib/custom';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
@@ -24,10 +25,10 @@ export interface PlayHubProps {
   mode: PlayMode;
   onMode: (m: PlayMode) => void;
   savedGame: SavedGame | null;
-  onPlay: (color: Color, level: number, persona?: string) => void;
+  onPlay: (color: Color, level: number, persona?: string, minutes?: number) => void;
   onResume: () => void;
   savedFriendGame: FriendGame | null;
-  onPlayFriend: (white: string, black: string, autoFlip: boolean, rules?: Pick<FriendGame, 'variant' | 'custom'>) => void;
+  onPlayFriend: (white: string, black: string, autoFlip: boolean, rules?: Pick<FriendGame, 'variant' | 'custom' | 'clock'>) => void;
   onResumeFriend: () => void;
   savedVariantGame: SavedGame | null;
   onPlayVariant: (variant: string, color: Color, level: number) => void;
@@ -123,7 +124,7 @@ export function PlayHub(props: PlayHubProps) {
         ))}
       </div>
       {props.mode === 'stockfish' && <PlaySetup characters saved={props.savedGame} onStart={props.onPlay} onResume={props.onResume} />}
-      {props.mode === 'friend' && <FriendSetup saved={props.savedFriendGame} onStart={props.onPlayFriend} onResume={props.onResumeFriend} />}
+      {props.mode === 'friend' && <FriendSetup timed saved={props.savedFriendGame} onStart={(white, black, autoFlip, minutes) => props.onPlayFriend(white, black, autoFlip, { clock: newClock(minutes) })} onResume={props.onResumeFriend} />}
       {props.mode === 'online' && <OnlineLobby onOpen={props.onOpenOnline} />}
       {props.mode === 'variants' && <Variants {...props} />}
     </>

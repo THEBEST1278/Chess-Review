@@ -5,6 +5,7 @@ import { getInteractiveEngine } from '../engine/interactive';
 import { variantEngine, type EngineFlavor } from '../engine/pool';
 import { fogGuesses, VARIANT_MAX_THINK_MS } from '../config/variants';
 import { variantOf, type CustomSetup } from '../lib/custom';
+import { searchMs, thinkMs, timeoutResult, type GameClock } from '../lib/clock';
 import { pickBotMove } from '../lib/botpick';
 import { isBeaten, isOpen, nextRival, rematchesOpen } from '../lib/ladder';
 import { addWin, moodOf, pickPersonaMove, situation, type Trophies } from '../lib/persona';
@@ -19,6 +20,7 @@ import { Captured } from './Captured';
 import { foggedMaterial, materialOf } from '../lib/captured';
 import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, START, useLanding, useReplay, viewGame, withLuck } from './variantView';
 import { Board } from './Board';
+import { ClockFace, useGameClock } from './clock';
 import { countGame } from './daily';
 import { MoveList } from './MoveList';
 import { LadderPath } from './LadderPath';
@@ -38,6 +40,9 @@ export interface SavedGame {
   /** You took a move back at some point. */
   tookBack?: boolean;
   startedAt: number;
+  clock?: GameClock;
+  /** Whose time ran out. */
+  timeout?: Color;
   /** Variant id; normal chess when missing. */
   variant?: string;
   /** Starting position, if the variant deals a new one each game. */
@@ -82,7 +87,7 @@ function secretQueenNews(last: Ply | undefined, you: Color, startFen: string | n
 /** Is this saved game still going? False if it is over, never started, or corrupt. */
 export function isUnfinished(g: SavedGame | null): g is SavedGame {
   try {
-    if (!g || g.resigned || !Array.isArray(g.moves) || !g.moves.length) return false;
+    if (!g || g.resigned || g.timeout || !Array.isArray(g.moves) || !g.moves.length) return false;
     const variant = variantOf(g);
     if (g.variant && !variant) return false;
     return !viewGame(g.moves, variant, g.startFen).result;
@@ -94,6 +99,7 @@ export function isUnfinished(g: SavedGame | null): g is SavedGame {
 export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
   const [moves, setMoves] = useState<string[]>(initial.moves);
   const [resigned, setResigned] = useState(initial.resigned);
+  const [flagged, setFlagged] = useState<Color | undefined>(initial.timeout);
   const [thinking, setThinking] = useState(false);
   const [premoveReset, setPremoveReset] = useState(0);
   const [confirmResign, setConfirmResign] = useState(false);
@@ -114,7 +120,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
   const view = useMemo(() => viewGame(moves, variant, initial.startFen), [moves]);
   const { fen, plies, turn, variantGame } = view;
   const { landed, meteor, show } = useLanding(variantGame, moves);
-  const result = resigned ? resignation(you) : view.result;
+  const result = resigned ? resignation(you) : flagged ? timeoutResult(fen, flagged) : view.result;
   const last = plies[plies.length - 1];
   // After a variant game, step through it with nothing hidden (0 = the start).
   const canReplay = !!variant && !!result && plies.length > 0;
@@ -129,9 +135,11 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
   // Where Stockfish took a piece is no secret, even in the fog.
   const lastMove = shown && [shown.from, shown.to].filter((s) => !hidden?.includes(s) || (s === shown.to && !!shown.captured));
 
-  useEffect(() => {
-    save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned, tookBack } satisfies SavedGame);
-  }, [moves, resigned, tookBack]);
+  // The first move is free.
+  const running = result || !moves.length ? null : turn;
+  const keep = () => save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned, tookBack, clock: clock.current, timeout: flagged } satisfies SavedGame);
+  const clock = useGameClock(initial.clock, { running, audible: (c) => c === you, onFlag: setFlagged, onSave: keep });
+  useEffect(keep, [moves, resigned, tookBack, flagged]);
 
   // Beaten: once for each game.
   useEffect(() => {
@@ -147,7 +155,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
     }
   }, [!!result]);
   useEffect(() => {
-    if (result) countGame(`p${initial.startedAt}`, moves.length, !resigned);
+    if (result) countGame(`p${initial.startedAt}`, moves.length, !resigned && !flagged);
   }, [!!result]);
 
   // Stockfish's turn.
@@ -160,10 +168,14 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
     const started = performance.now();
     setThinking(true);
     setError(null);
+    const time = clock.current;
+    // On the clock, everyone thinks at their own pace.
+    const think = time ? thinkMs(time, turn, persona?.style, view.ucis.length, Math.random) : BOT_MIN_THINK_MS;
+    const maxMs = time && searchMs(time.left[turn]);
     const guesses = variant?.fog ? fogGuesses(level.level) : 1;
     const choose = async (): Promise<string | null> => {
       if (persona) {
-        const res = await getInteractiveEngine(engine).search({ startFen: START, moves, depth: persona.depth, multiPv: persona.multiPv });
+        const res = await getInteractiveEngine(engine).search({ startFen: START, moves, depth: persona.depth, multiPv: persona.multiPv, maxMs });
         if (!live || !res) return null;
         const { before, last } = situation(moves);
         return pickPersonaMove(res.lines, persona, before, last, Math.random);
@@ -186,7 +198,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
           moves: guess ? [] : (variantGame?.since.moves ?? moves),
           depth: level.depth,
           multiPv: level.multiPv,
-          maxMs: variant?.engine === 'fairy' ? VARIANT_MAX_THINK_MS / guesses : undefined,
+          maxMs: variant?.engine === 'fairy' ? VARIANT_MAX_THINK_MS / guesses : maxMs,
         });
         if (!live || !res) return null;
         picks.push(pickBotMove(res.lines, level, view.ucis, Math.random));
@@ -197,7 +209,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
       .then(async (move) => {
         if (!live || !move) return;
         const uci = withLuck(move, variant, variantGame);
-        const wait = Math.max(show, BOT_MIN_THINK_MS) - (performance.now() - started);
+        const wait = Math.max(show, think) - (performance.now() - started);
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         if (live) setMoves((m) => [...m, uci]);
       })
@@ -207,7 +219,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
       live = false;
       getInteractiveEngine(engine).cancel();
     };
-  }, [moves, resigned]);
+  }, [moves, resigned, flagged]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -219,7 +231,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
   }, []);
 
   const yourMoveIndexes = moves.map((_, i) => i).filter((i) => (i % 2 === 0 ? 'w' : 'b') === you);
-  const canTakeBack = !resigned && yourMoveIndexes.length > 0;
+  const canTakeBack = !resigned && !flagged && yourMoveIndexes.length > 0;
   const takeBack = () => {
     const lastYours = yourMoveIndexes[yourMoveIndexes.length - 1];
     if (lastYours === undefined) return;
@@ -289,6 +301,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
         <i />
       </span>
       {losses(you === 'w' ? 'b' : 'w')}
+      <ClockFace clock={clock.current} color={you === 'w' ? 'b' : 'w'} running={running} />
     </div>
   );
 
@@ -303,6 +316,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
         </span>
       </div>
       {losses(you)}
+      <ClockFace clock={clock.current} color={you} running={running} />
     </div>
   );
   const userAtBottom = orientation === boardColor;
@@ -334,7 +348,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
               premoveReset,
               isPromotion: view.isPromotion,
               onMove: (uci) => {
-                if (resigned) return;
+                if (resigned || flagged) return;
                 if (!variant) setMoves((m) => appendUserMove(m, uci, you));
                 else if (yourTurn && view.ucis.includes(uci)) {
                   const shot = withLuck(uci, variant, variantGame);

@@ -131,8 +131,10 @@
 .board cg-board square.oc.move-dest {
   background: radial-gradient(transparent 0%, transparent 76%, rgba(16, 20, 26, 0.38) 77%);
 }
-.board cg-board square.move-dest:hover {
-  background: rgba(226, 181, 90, 0.35);
+@media (hover: hover) {
+  .board cg-board square.move-dest:hover {
+    background: rgba(226, 181, 90, 0.35);
+  }
 }
 .board cg-board square.selected {
   background-color: rgba(226, 181, 90, 0.5);
@@ -175,9 +177,11 @@
   cursor: pointer;
   transition: transform 0.12s var(--ease), background 0.12s;
 }
-.promo-btn:hover {
-  transform: translateY(-2px);
-  background: #f3e2b6;
+@media (hover: hover) {
+  .promo-btn:hover {
+    transform: translateY(-2px);
+    background: #f3e2b6;
+  }
 }
 .promo-btn piece {
   position: absolute;
