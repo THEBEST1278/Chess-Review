@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatTimeControl, outcomeFor, playerColor } from '../src/lib/games';
-import { fetchLichessGames, LICHESS_PAGE, parseLichessGame, parseLichessPage } from '../src/lib/lichess';
+import { fetchLichessGames, LICHESS_PAGE, parseLichessGame, parseLichessPage, ratingChange, signed } from '../src/lib/lichess';
 import { parseGame } from '../src/lib/pgn';
 import { SITES, siteOfUrl } from '../src/lib/sites';
 
@@ -75,4 +75,16 @@ describe('Lichess games', () => {
     expect(siteOfUrl('https://www.chess.com/game/live/1')?.name).toBe('Chess.com');
     expect(siteOfUrl('?')).toBeUndefined();
   });
+});
+
+describe('rating changes', () => {
+  it('are read for both sides, also when nothing changed', () => {
+    const game = (w: unknown, b: unknown) => JSON.stringify({ players: { white: { rating: 1500, ratingDiff: w }, black: { rating: 1600, ratingDiff: b } } });
+    expect(ratingChange(game(8, -7))).toEqual({ w: 8, b: -7 });
+    expect(ratingChange(game(0, 0))).toEqual({ w: 0, b: 0 });
+  });
+  it('are missing in casual games, or while Lichess is still working them out', () => {
+    expect(['{"players":{"white":{"rating":1500},"black":{"rating":1600}}}', '{}', '', 'null'].map(ratingChange)).toEqual([null, null, null, null]);
+  });
+  it('are written with their sign', () => expect([12, -9, 0].map(signed)).toEqual(['+12', '−9', '±0']));
 });

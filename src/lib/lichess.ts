@@ -7,6 +7,7 @@
  * Lichess sends about 25 games a second and asks for one request at a time.
  */
 import { normalizeUsername, SiteError, type GameSide, type SiteGame, type TimeClass } from './games';
+import type { Color } from './types';
 
 export const LICHESS = 'https://lichess.org';
 /** The fewest games Lichess sends at a time. */
@@ -122,3 +123,19 @@ export async function fetchLichessGame(id: string): Promise<SiteGame> {
   if (!game) throw new SiteError('This game can’t be reviewed.');
   return game;
 }
+
+/** What a rated game did to both ratings, or null if Lichess doesn't say (yet). */
+export function ratingChange(text: string): Record<Color, number> | null {
+  try {
+    const { players } = JSON.parse(text) as { players?: Record<string, { ratingDiff?: unknown } | undefined> };
+    const [w, b] = [players?.white?.ratingDiff, players?.black?.ratingDiff];
+    return typeof w === 'number' && typeof b === 'number' ? { w, b } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const fetchRatingChange = async (id: string, signal: AbortSignal): Promise<Record<Color, number> | null> =>
+  ratingChange(await getText(`/game/export/${encodeURIComponent(id)}?moves=false&clocks=false&evals=false&opening=false`, 'application/json', 'Lichess does not know this game.', signal));
+
+export const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');

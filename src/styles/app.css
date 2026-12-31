@@ -3736,3 +3736,32 @@ span.road-end {
   gap: 10px;
   min-height: 44px;
 }
+
+/* ---------- rating won or lost online ---------- */
+
+.rating-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 30px;
+  margin-top: 6px;
+  font-size: 15px;
+}
+.rating-diff {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.rating-diff.up {
+  color: #7fd685;
+}
+.rating-diff.down {
+  color: #f2857e;
+}
+.rating-change .rating-diff {
+  font-size: 20px;
+}
+.player-rating .rating-diff {
+  margin-left: 6px;
+}

@@ -173,6 +173,8 @@ Atomic chess only, since Lichess doesn't know Ply's other variants.
 There is a chat with your opponent (it can be hidden) and a rematch button with colors swapped. The
 API has no rematch call, so a rematch is sent as a challenge with the same clock and rules.
 
+After a rated game, both rating changes come from the finished game (`/game/export/{id}`), since the live stream leaves them out.
+
 Engine help during a live game is cheating, so Stockfish games and reviews are locked in every
 Ply tab until it ends (`src/ui/liveGame.ts`).
 

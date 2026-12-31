@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { variantById } from '../config/variants';
 import { materialOf } from '../lib/captured';
 import type { SiteGame } from '../lib/games';
-import { fetchLichessGame, gameUrl } from '../lib/lichess';
+import { fetchLichessGame, fetchRatingChange, gameUrl, signed } from '../lib/lichess';
 import { lichessUser } from '../lib/lichessAuth';
 import { keepStream, post } from '../lib/lichessPlay';
 import { chatLine, clockText, isLive, ONLINE_VARIANTS, onGameMessage, onlineResult, runningClock, timeLeft, type ChatLine, type GameState, type OnlineGame } from '../lib/online';
@@ -105,6 +105,32 @@ function Clock({ state, color }: { state: GameState; color: Color }) {
   );
 }
 
+/** When to ask for the new ratings after a game: Lichess can need a moment to work them out. */
+const RATING_WAITS_MS = [400, 1500, 3000, 6000];
+
+/** How a rated game changed both ratings. Undefined while waiting, null if there is nothing to tell. */
+function useRatingChange(id: string, wanted: boolean): Record<Color, number> | null | undefined {
+  const [change, setChange] = useState<Record<Color, number> | null | undefined>(undefined);
+  useEffect(() => {
+    if (!wanted) return;
+    const ctl = new AbortController();
+    (async () => {
+      for (const wait of RATING_WAITS_MS) {
+        await new Promise((r) => setTimeout(r, wait));
+        if (ctl.signal.aborted) return;
+        const got = await fetchRatingChange(id, ctl.signal).catch(() => null);
+        if (ctl.signal.aborted) return;
+        if (got) return setChange(got);
+      }
+      setChange(null);
+    })();
+    return () => ctl.abort();
+  }, [id, wanted]);
+  return change;
+}
+
+const Diff = ({ by }: { by: number }) => <span class={`rating-diff ${by > 0 ? 'up' : by < 0 ? 'down' : ''}`}>{signed(by)}</span>;
+
 function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<Props, 'id'> & { game: OnlineGame; heard: ChatLine[]; connected: boolean }) {
   const { state } = game;
   const you: Color = game.players.b.id && game.players.b.id === lichessUser()?.id ? 'b' : 'w';
@@ -148,6 +174,9 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
     if (result && !result.aborted) countGame(`o${game.id}`, state.moves.length, state.status === 'mate' || state.status === 'variantEnd');
   }, [!!result]);
   useAwake(!result, moves.length);
+  const counts = !!result && !result.aborted && game.rated;
+  const change = useRatingChange(game.id, counts);
+  const myRating = game.players[you].rating;
   const yourTurn = !result && !!view && turn === you && !pending;
   const canReplay = !!variant && !!result && plies.length > 0;
   const { at, goTo } = useReplay(canReplay, plies.length);
@@ -228,6 +257,7 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
           </span>
           <span class="player-rating">
             {p.rating ?? (c === 'w' ? 'White' : 'Black')}
+            {change && <Diff by={change[c]} />}
             <Captured material={material} color={c} />
           </span>
         </div>
@@ -277,6 +307,22 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
             <>
               <span class="play-result">{result.aborted ? 'Game called off' : outcome === 'win' ? 'You won!' : outcome === 'loss' ? `${rival.name} won` : 'Draw'}</span>
               <span class="muted">{result.text}</span>
+              {counts && change !== null && (
+                <span class="rating-change">
+                  {change && myRating ? (
+                    <>
+                      <Diff by={change[you]} />
+                      <span>
+                        {game.speed[0]?.toUpperCase() + game.speed.slice(1)} rating: {myRating} → <strong>{myRating + change[you]}</strong>
+                      </span>
+                    </>
+                  ) : (
+                    <span class="muted">Getting your new rating…</span>
+                  )}
+                </span>
+              )}
+              {counts && change === null && <span class="muted">Lichess hasn’t shared your new rating yet. It’ll be on your profile there.</span>}
+              {!result.aborted && !game.rated && <span class="muted">Casual game, so your rating stays the same.</span>}
               <div class="play-actions">
                 {!variant && !result.aborted && state.moves.length > 0 && (
                   <button class="btn btn-primary" onClick={review} disabled={opening}>
