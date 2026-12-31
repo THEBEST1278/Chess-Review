@@ -160,8 +160,8 @@ because the build sandbox couldn't reach it.
 
 ## Lichess API
 
-Games come from `/api/games/user/{user}` ([docs](https://lichess.org/api)), 40 at a time and
-only normal chess. No login needed. The tests follow the examples in those docs.
+Games come from `/api/games/user/{user}` ([docs](https://lichess.org/api)), 50 at a time and
+only normal chess. No login needed. The tests follow the examples in those docs; loading games was also checked against the live site.
 `src/lib/sites.ts` puts both sites behind one interface.
 
 **Playing online** (Play → Online) uses the Board API with an optional Lichess login (OAuth with

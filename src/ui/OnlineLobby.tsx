@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { gameUrl } from '../lib/lichess';
 import { finishLogin, isLoginReturn, lichessUser, logout, startLogin, type LichessUser } from '../lib/lichessAuth';
 import { keepStream, post, stream } from '../lib/lichessPlay';
 import { EMPTY_LOBBY, FRIEND_CLOCKS, onLobbyMessage, PAIRING_CLOCKS, type Clock, type Lobby } from '../lib/online';
@@ -269,7 +270,7 @@ function LoggedIn({ user, onOpen, onLogout }: { user: LichessUser; onOpen: (id: 
               Return
             </button>
           ) : (
-            <a class="btn" href={`https://lichess.org/${g.id}`} target="_blank" rel="noopener noreferrer">
+            <a class="btn" href={gameUrl(g.id)} target="_blank" rel="noopener noreferrer">
               On Lichess ↗
             </a>
           )}

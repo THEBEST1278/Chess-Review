@@ -9,7 +9,10 @@
 import { normalizeUsername, SiteError, type GameSide, type SiteGame, type TimeClass } from './games';
 
 export const LICHESS = 'https://lichess.org';
-export const LICHESS_PAGE = 40;
+/** The fewest games Lichess sends at a time. */
+export const LICHESS_PAGE = 50;
+/** The address of a game, written the way Lichess does in its PGNs. */
+export const gameUrl = (id: string) => `${LICHESS}/game/${id}`;
 
 /** The speeds of normal chess. Asking for these leaves the variants out. */
 const TIME_CLASS: Record<string, TimeClass> = {
@@ -47,7 +50,7 @@ export function parseLichessGame(g: Json): SiteGame | null {
   const resultOf = (side: string) => (g.winner === side ? 'win' : g.winner ? 'lose' : 'agreed');
   const ended = typeof g.lastMoveAt === 'number' ? g.lastMoveAt : Number(g.createdAt) || 0;
   return {
-    url: `${LICHESS}/${g.id}`,
+    url: gameUrl(g.id),
     pgn: g.pgn,
     timeControl: timeControl(g),
     timeClass: TIME_CLASS[String(g.speed)] ?? 'rapid',

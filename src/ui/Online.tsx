@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { variantById } from '../config/variants';
 import { materialOf } from '../lib/captured';
 import type { SiteGame } from '../lib/games';
-import { fetchLichessGame } from '../lib/lichess';
+import { fetchLichessGame, gameUrl } from '../lib/lichess';
 import { lichessUser } from '../lib/lichessAuth';
 import { keepStream, post } from '../lib/lichessPlay';
 import { clockText, isLive, ONLINE_VARIANTS, onGameMessage, onlineResult, runningClock, timeLeft, type GameState, type OnlineGame } from '../lib/online';
@@ -61,7 +61,7 @@ export function Online({ id, onReview, onExit }: Props) {
         {error ? <p class="error">{error}</p> : game ? <p>Ply doesn’t know this kind of chess.</p> : <p class="muted">Opening your game…</p>}
         <div class="play-actions">
           {(error || game) && (
-            <a class="btn btn-primary" href={`https://lichess.org/${id}`} target="_blank" rel="noopener noreferrer">
+            <a class="btn btn-primary" href={gameUrl(id)} target="_blank" rel="noopener noreferrer">
               Open it on Lichess ↗
             </a>
           )}
@@ -271,7 +271,7 @@ function LiveGame({ game, connected, onReview, onExit }: { game: OnlineGame; con
                 <button class={`btn ${variant || result.aborted ? 'btn-primary' : ''}`} onClick={onExit}>
                   Play again
                 </button>
-                <a class="btn btn-ghost" href={`https://lichess.org/${game.id}`} target="_blank" rel="noopener noreferrer">
+                <a class="btn btn-ghost" href={gameUrl(game.id)} target="_blank" rel="noopener noreferrer">
                   Lichess ↗
                 </a>
               </div>
@@ -293,7 +293,7 @@ function LiveGame({ game, connected, onReview, onExit }: { game: OnlineGame; con
           {!result && !connected && <strong class="boom-text">Connection lost. Reconnecting…</strong>}
           {!result && !view && (
             <strong class="boom-text">
-              Ply can’t show this position. <a href={`https://lichess.org/${game.id}`}>Continue on Lichess</a>
+              Ply can’t show this position. <a href={gameUrl(game.id)}>Continue on Lichess</a>
             </strong>
           )}
           {problem && (

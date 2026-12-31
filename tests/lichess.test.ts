@@ -5,7 +5,7 @@ import { parseGame } from '../src/lib/pgn';
 import { SITES, siteOfUrl } from '../src/lib/sites';
 
 // Follows the example in Lichess's API docs (games-apiGamesUserJson).
-const PGN = '[Event "casual blitz game"]\n[Site "https://lichess.org/iet0Heir"]\n[White "Lance5500"]\n[Black "Rooster983"]\n[Result "1-0"]\n\n1. e4 { [%clk 0:05:00] } 1... e6 { [%clk 0:05:00] } 2. d4 1-0\n';
+const PGN = '[Event "casual blitz game"]\n[Site "https://lichess.org/game/iet0Heir"]\n[White "Lance5500"]\n[Black "Rooster983"]\n[Result "1-0"]\n\n1. e4 { [%clk 0:05:00] } 1... e6 { [%clk 0:05:00] } 2. d4 1-0\n';
 const game = (over: Record<string, unknown> = {}) => ({
   id: 'iet0Heir',
   rated: false,
@@ -29,7 +29,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Lichess games', () => {
   it('reads players, result, clock and address', () => {
     const g = parseLichessGame(game())!;
-    expect(g).toMatchObject({ url: 'https://lichess.org/iet0Heir', timeClass: 'blitz', rated: false, endTime: 1796156580 });
+    expect(g).toMatchObject({ url: 'https://lichess.org/game/iet0Heir', timeClass: 'blitz', rated: false, endTime: 1796156580 });
     expect(g.white).toMatchObject({ username: 'Lance5500', rating: 2550 });
     expect(playerColor(g, 'rooster983')).toBe('b');
     expect(outcomeFor(g, 'w')).toBe('win');
@@ -71,7 +71,7 @@ describe('Lichess games', () => {
     await expect(fetchLichessGames('a')).rejects.toThrow(/reach Lichess/);
   });
   it('tells sites apart by address', () => {
-    expect(siteOfUrl('https://lichess.org/iet0Heir')?.name).toBe('Lichess');
+    expect(siteOfUrl('https://lichess.org/game/iet0Heir')?.name).toBe('Lichess');
     expect(siteOfUrl('https://www.chess.com/game/live/1')?.name).toBe('Chess.com');
     expect(siteOfUrl('?')).toBeUndefined();
   });
