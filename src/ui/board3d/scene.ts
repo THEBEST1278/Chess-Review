@@ -1,10 +1,12 @@
 /** A chess board in 3D: draws what it is told and reports taps and drags. Knows nothing about rules. */
 import {
   AmbientLight, BackSide, BoxGeometry, CanvasTexture, Color, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, MeshToonMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, RingGeometry, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  MeshPhysicalMaterial, MeshStandardMaterial, MeshToonMaterial, NeutralToneMapping, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, RingGeometry, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, PMREMGenerator,
   type Material, type Texture,
 } from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { tapedFrame, toonBands } from './atomic';
+import { glassMaterials, glassOf, randomOf, type GlassSkin } from './glass';
 import { dotShape, pieceShape, ringShape, type Skin } from './pieces';
 import { LANDS, lean, pose, TOPPLE_MS } from './topple';
 import { eye, fit, FOV, HOME, TARGET, type Fit, type View } from './view';
@@ -71,7 +73,7 @@ export class BoardScene {
   private scene = new Scene();
   private camera = new PerspectiveCamera(FOV, 1, 1, 60);
   private view: View = { ...HOME };
-  private fitted: Fit = fit(1);
+  private fitted: Fit;
   private turned = 0; // the camera's angle for the side at the bottom
   private shown = new Map<string, Shown>();
   private leaving = new Set<Group>();
@@ -79,7 +81,9 @@ export class BoardScene {
   private motions: Motion[] = [];
   private marks = new Group();
   private effects = new Group();
-  private boardMat = new MeshStandardMaterial({ roughness: 0.55 });
+  private boardMat: MeshStandardMaterial;
+  private glass: GlassSkin | undefined;
+  private room: Texture | null = null;
   private frameMat = new MeshStandardMaterial({ roughness: 0.6 });
   private labels = new Group();
   /** Turns with the board, so both players look at the lit side. */
@@ -113,6 +117,9 @@ export class BoardScene {
     box.append(canvas);
 
     const atomic = skin === 'atomic';
+    const glass = (this.glass = glassOf(skin));
+    this.fitted = this.fit(1);
+    this.boardMat = glass ? new MeshPhysicalMaterial({ roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.7 }) : new MeshStandardMaterial({ roughness: 0.55 });
     const white = new MeshStandardMaterial({ color: '#f3e8d2', roughness: 0.42 });
     const black = new MeshStandardMaterial({ color: '#2f343d', roughness: 0.38, metalness: 0.1 });
     this.skins = { white: [white, new MeshStandardMaterial({ color: '#33363c', roughness: 0.4 })], black: [black, new MeshStandardMaterial({ color: '#e9e2d2', roughness: 0.4 })] };
@@ -125,22 +132,41 @@ export class BoardScene {
       this.scene.add(tapedFrame());
     }
 
-    const sun = new DirectionalLight('#fff4e2', atomic ? 2 : 2.3);
+    if (glass) {
+      for (const m of Object.values(this.skins).flat()) m.dispose();
+      this.skins = glassMaterials(glass);
+      // Something for the glass to reflect.
+      const maker = new PMREMGenerator(this.renderer);
+      const room = new RoomEnvironment();
+      this.room = maker.fromScene(room, 0.03).texture;
+      room.dispose();
+      maker.dispose();
+      this.scene.environment = this.room;
+      this.scene.environmentIntensity = glass.light3d.room;
+      this.renderer.transmissionResolutionScale = 0.6;
+      // Keeps bright glass from washing out to white.
+      this.renderer.toneMapping = NeutralToneMapping;
+      this.scene.add(glass.slab());
+    }
+    const lit = glass?.light3d;
+
+    const sun = new DirectionalLight(lit?.sun ?? '#fff4e2', lit?.power ?? (atomic ? 2 : 2.3));
     sun.position.set(-4.5, 9, 5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
     sun.shadow.radius = 3;
     sun.shadow.normalBias = 0.03;
     Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 1, far: 24 });
-    const rim = new DirectionalLight(atomic ? '#8dff3a' : '#bcd2ff', 1.1);
+    const rim = new DirectionalLight(lit?.rim ?? (atomic ? '#8dff3a' : '#bcd2ff'), 1.1);
     rim.position.set(5, 6, -7);
     this.lights.add(sun, rim);
-    this.scene.add(this.lights, new HemisphereLight('#ffffff', atomic ? '#2f6b1c' : '#5a5148', atomic ? 0.55 : 1.1), new AmbientLight('#ffffff', atomic ? 0.2 : 0.35));
+    this.scene.add(this.lights, new HemisphereLight('#ffffff', atomic ? '#2f6b1c' : '#5a5148', lit?.fill ?? (atomic ? 0.55 : 1.1)), new AmbientLight('#ffffff', lit ? 0.15 : atomic ? 0.2 : 0.35));
 
     const top = new Mesh(new PlaneGeometry(8, 8).rotateX(-Math.PI / 2), this.boardMat);
     top.receiveShadow = true;
     const frame = new Mesh(new BoxGeometry(8.7, atomic ? 0.45 : 0.3, 8.7).translate(0, atomic ? -0.227 : -0.152, 0), this.frameMat);
     frame.receiveShadow = true;
+    frame.visible = !glass; // it has a slab of its own
     const bed = new Mesh(new SphereGeometry(0.4, 18, 12), new MeshStandardMaterial({ color: '#aab3bf', roughness: 1, emissive: '#4a525e' }));
     this.fog = new InstancedMesh(bed.geometry, bed.material, 64 * 5);
     this.fog.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -255,6 +281,7 @@ export class BoardScene {
     this.drop3d(this.scene);
     for (const m of Object.values(this.skins).flat()) m.dispose();
     this.bands?.dispose();
+    this.room?.dispose();
     this.boardMat.map?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -371,11 +398,12 @@ export class BoardScene {
     const group = new Group();
     group.position.set(xOf(square), 0.03, zOf(square));
     const glow = (color: string) => new MeshBasicMaterial({ color, transparent: true, depthWrite: false });
-    const waves = [0, 0.18].map((late) => ({ late, mesh: new Mesh(new RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2), glow(atomic ? '#e8ff5a' : '#ff5a4a')) }));
+    const [one, two] = this.glass?.sparks ?? (atomic ? ['#8dff3a', '#ffd35c'] : ['#ff8a5c', '#ffd35c']);
+    const waves = [0, 0.18].map((late) => ({ late, mesh: new Mesh(new RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2), glow(this.glass ? one : atomic ? '#e8ff5a' : '#ff5a4a')) }));
     const sparks = Array.from({ length: 16 }, (_, i) => {
       const a = i * 2.4;
       const reach = 0.7 + (i % 4) * 0.22;
-      const mesh = new Mesh(new IcosahedronGeometry(0.035 + (i % 3) * 0.015), glow(i % 2 ? '#ffd35c' : atomic ? '#8dff3a' : '#ff8a5c'));
+      const mesh = new Mesh(new IcosahedronGeometry(0.035 + (i % 3) * 0.015), glow(i % 2 ? two : one));
       return { mesh, x: Math.cos(a) * reach, y: 1.6 + (i % 5) * 0.25, z: Math.sin(a) * reach };
     });
     group.add(...waves.map((w) => w.mesh), ...sparks.map((s) => s.mesh));
@@ -418,11 +446,23 @@ export class BoardScene {
 
   private paint({ light, dark }: SceneState): void {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1024;
+    const size = this.glass ? 256 : 128;
+    canvas.width = canvas.height = size * 8;
     const c = canvas.getContext('2d')!;
+    const random = randomOf(7);
     for (let i = 0; i < 64; i++) {
+      if (this.glass) {
+        c.save();
+        c.translate((i % 8) * size, (i >> 3) * size);
+        c.beginPath();
+        c.rect(0, 0, size, size);
+        c.clip();
+        this.glass.square(c, size, ((i % 8) + (i >> 3)) % 2 === 1, random);
+        c.restore();
+        continue;
+      }
       c.fillStyle = ((i % 8) + (i >> 3)) % 2 ? dark : light;
-      c.fillRect((i % 8) * 128, (i >> 3) * 128, 128, 128);
+      c.fillRect((i % 8) * size, (i >> 3) * size, size, size);
     }
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
@@ -444,14 +484,14 @@ export class BoardScene {
       c.font = '800 46px Manrope Variable, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillStyle = '#e9e4da';
+      c.fillStyle = this.glass?.letters.color ?? '#e9e4da';
       c.fillText(text, 32, 34);
       const map = new CanvasTexture(canvas);
       map.colorSpace = SRGBColorSpace;
       map.minFilter = LinearMipmapLinearFilter;
       map.magFilter = LinearFilter;
       const label = new Mesh(new PlaneGeometry(0.3, 0.3).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
-      label.position.set(flip ? -x : x, TOP, flip ? -z : z);
+      label.position.set(flip ? -x : x, this.glass?.letters.at ?? TOP, flip ? -z : z);
       if (flip) label.rotation.y = Math.PI;
       this.labels.add(label);
     };
@@ -471,13 +511,20 @@ export class BoardScene {
       this.marks.add(mesh);
     };
     for (const m of state.marks) lay(new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), flat(m.color, m.opacity)), m.square);
-    for (const s of state.dests) lay(new Mesh(state.pieces.has(s) ? ringShape() : dotShape(), flat(state.destColor, 0.55)), s);
+    // Dark dots get lost on the dark, busy squares of the glass skins.
+    const halo = !!this.glass;
+    const night = this.glass?.night;
+    for (const s of state.dests) {
+      const shape = () => (state.pieces.has(s) ? ringShape() : dotShape());
+      if (halo) lay(new Mesh(shape().scale(1.12, 0.5, 1.12), flat(night ? '#05070f' : '#ffffff', 0.6)), s);
+      lay(new Mesh(shape(), flat(night ? '#cfe2ff' : state.destColor, halo ? 0.75 : 0.55)), s);
+    }
     for (const s of state.rings) lay(new Mesh(ringShape(), flat('#e8541a', 0.9)), s);
     for (const a of state.arrows) {
       const [x, z] = [xOf(a.to) - xOf(a.from), zOf(a.to) - zOf(a.from)];
       // A green arrow on the green board needs a light edge.
       const length = Math.hypot(x, z);
-      const layers = this.skin === 'atomic' ? [new Mesh(arrowShape(length, 0.05), flat('#ffffff', 1)), new Mesh(arrowShape(length), flat(a.color, 1))] : [new Mesh(arrowShape(length), flat(a.color, 0.88))];
+      const layers = this.skin !== 'classic' ? [new Mesh(arrowShape(length, 0.05), flat('#ffffff', 1)), new Mesh(arrowShape(length), flat(a.color, 1))] : [new Mesh(arrowShape(length), flat(a.color, 0.88))];
       for (const mesh of layers) {
         mesh.rotation.y = Math.atan2(-z, x);
         lay(mesh, a.from);
@@ -541,6 +588,10 @@ export class BoardScene {
     if (away !== this.away) this.on.looked((this.away = away));
   }
 
+  private fit(aspect: number): Fit {
+    return this.glass ? fit(aspect, this.glass.reach, this.glass.depth) : fit(aspect);
+  }
+
   private resize(): void {
     const { clientWidth: width, clientHeight: height } = this.box;
     if (!width || !height) return;
@@ -548,7 +599,7 @@ export class BoardScene {
     const { camera } = this;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    this.fitted = fit(camera.aspect);
+    this.fitted = this.fit(camera.aspect);
     // Slide the picture up or down without tilting the board.
     camera.projectionMatrix.elements[9] -= this.fitted.shift;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();

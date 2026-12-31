@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ROLES } from '../src/ui/Board';
 import { sanitize } from '../src/ui/boardPrefs';
+import { GLASS } from '../src/ui/board3d/glass';
+import { SKINS_3D } from '../src/ui/boardPrefs';
 import { fit, FOV, HOME } from '../src/ui/board3d/view';
 import { pieceShape } from '../src/ui/board3d/pieces';
 
@@ -15,6 +17,30 @@ describe('3D camera', () => {
     expect(Math.max(...seen.flat().map(Math.abs))).toBeLessThanOrEqual(1);
     // And it isn't left tiny either.
     expect(Math.max(...seen.flat().map(Math.abs))).toBeGreaterThan(0.9);
+  });
+});
+
+describe('glass skins', () => {
+  it('are all in the picker, and survive being saved', () => {
+    for (const id of Object.keys(GLASS)) {
+      expect(SKINS_3D.map((s) => s.id)).toContain(id);
+      expect(sanitize({ skin3d: id }).skin3d).toBe(id);
+    }
+  });
+  it.each(Object.values(GLASS))('stand far enough back for a wider board', ({ reach, depth }) => {
+    expect(fit(1, reach, depth).distance).toBeGreaterThan(fit(1).distance);
+  });
+  it.each(Object.values(ROLES))('know how high every point of a %s is', (role) => {
+    for (const skin of ['emerald', 'cosmos'] as const) {
+      const { body, height, detail } = pieceShape(role, skin);
+      const lift = [...body.attributes.lift.array];
+      expect(lift).toHaveLength(body.attributes.position.count);
+      expect(Math.max(...lift)).toBeCloseTo(1);
+      expect(Math.min(...lift)).toBe(0);
+      expect(height).toBeLessThan(1.5);
+      detail?.computeBoundingBox();
+      if (detail) expect(Math.max(detail.boundingBox!.max.x, -detail.boundingBox!.min.x)).toBeLessThan(0.55);
+    }
   });
 });
 

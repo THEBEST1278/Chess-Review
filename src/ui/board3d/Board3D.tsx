@@ -7,6 +7,7 @@ import { ANIMATION_MS, boardColors, useBoardPrefs } from '../boardPrefs';
 import { PromotionPicker } from '../PromotionPicker';
 import { CLASS_COLORS } from '../theme';
 import { ATOMIC_COLORS } from './atomic';
+import { glassOf } from './glass';
 import { BoardScene, type Mark, type Piece3D } from './scene';
 
 const METEOR_FALL_MS = 700;
@@ -96,7 +97,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
     if (movable!.dests.get(from)?.includes(to)) movable!.onMove(from + to + (movable!.isPromotion(from, to) ? 'q' : ''));
   });
 
-  const { light, dark } = prefs.skin3d === 'atomic' ? ATOMIC_COLORS : boardColors(prefs);
+  const { light, dark } = prefs.skin3d === 'atomic' ? ATOMIC_COLORS : (glassOf(prefs.skin3d) ?? boardColors(prefs));
   const dests = selected && prefs.legalMoves ? destsOf(selected) : [];
   const shownArrows = prefs.arrows ? arrows : [];
   const inFog = [...(fog ?? [])].join();
@@ -116,7 +117,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
     for (const s of snails ?? []) shown.set(s.square, { role: 'snail', color: s.color === 'w' ? 'white' : 'black' });
     const marks: Mark[] = [];
     const tint = classification ? CLASS_COLORS[classification] : '#ffd23f';
-    if (prefs.highlightLastMove) for (const square of lastMove ?? []) marks.push({ square, color: tint, opacity: classification ? (prefs.skin3d === 'atomic' ? 0.85 : 0.55) : 0.5 });
+    if (prefs.highlightLastMove) for (const square of lastMove ?? []) marks.push({ square, color: tint, opacity: classification ? (prefs.skin3d === 'classic' ? 0.55 : prefs.skin3d === 'atomic' ? 0.85 : 0.7) : 0.5 });
     if (inCheck) for (const [square, p] of pieces) if (p.role === 'king' && p.color === turn) marks.push({ square, color: '#e51e1e', opacity: 0.75 });
     if (selected) marks.push({ square: selected, color: '#e2a52e', opacity: 0.7 });
     for (const square of premove ?? []) marks.push({ square, color: '#466edc', opacity: 0.65 });

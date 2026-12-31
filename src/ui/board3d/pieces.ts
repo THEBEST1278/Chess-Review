@@ -1,12 +1,14 @@
 /** The 3D pieces, modelled in code. One square is 1 wide; figures face the viewer (+z). */
 import {
-  BoxGeometry, BufferGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three';
+import type { GlassId } from './glass';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export type Skin = 'classic' | 'atomic';
+export type Skin = 'classic' | 'atomic' | GlassId;
 
 export interface PieceShape {
+  /** Has a `lift` for every point: how high it is, from 0 at the foot to 1 at the tip. */
   body: BufferGeometry;
   /** Eyes, slits and the like, in the opposite shade. */
   detail: BufferGeometry | null;
@@ -198,6 +200,43 @@ const ATOMIC: Record<string, Maker> = {
   },
 };
 
+/** A thin ring in orbit around a piece. */
+const orbit = (r: number, y: number, tilt: number, thick = 0.011) => new TorusGeometry(r, thick, 8, 48).rotateX(Math.PI / 2 - tilt).rotateZ(0.18).translate(0, y, 0);
+/** A star with long points up, down and to the sides. */
+const star = (r: number, y: number) =>
+  [0, 1, 2, 3].map((i) => new ConeGeometry(r * 0.2, r, 4).translate(0, r / 2, 0).rotateZ((i * Math.PI) / 2).translate(0, y, 0));
+
+/** Planets, orbits and stars; the horse and the rest are the classic ones. */
+const COSMOS: Record<string, Maker> = {
+  pawn: () => ({ body: [lathe([...foot(0.28), [0.15, 0.24], [0.08, 0.36], [0.06, 0.46], [0.09, 0.5], [0, 0.5]]), ball(0.145, 0, 0.62, 0)], detail: [orbit(0.235, 0.62, 0.55)] }),
+  rook: () => {
+    const { body } = MAKERS.rook();
+    return { body, detail: [orbit(0.29, 0.46, 0.4), ball(0.035, 0.285, 0.51, 0)] };
+  },
+  bishop: () => ({
+    body: [lathe([...foot(0.31), [0.17, 0.25], [0.09, 0.42], [0.07, 0.58], ...collar(0.15, 0.62), [0.06, 0.66], [0, 0.66]]), ball(0.165, 0, 0.82, 0), lathe([[0.05, 0.96], [0.02, 1.06], [0, 1.1]])],
+    detail: [orbit(0.27, 0.82, 0.55), ...star(0.09, 1.12)],
+  }),
+  queen: () => ({
+    body: [lathe([...foot(0.34), [0.2, 0.26], [0.11, 0.44], [0.13, 0.58], [0.09, 0.72], ...collar(0.18, 0.76), [0.09, 0.8], [0.13, 0.88], [0.25, 1.02], [0.21, 1.02], [0.09, 0.93], [0, 0.93]])],
+    detail: [orbit(0.31, 1.02, 0.3, 0.013), ...star(0.17, 1.13), ball(0.035, 0.305, 1.075, 0)],
+  }),
+  king: () => ({
+    body: [
+      lathe([...foot(0.35), [0.21, 0.27], [0.13, 0.46], [0.15, 0.6], [0.1, 0.76], ...collar(0.21, 0.81), [0.1, 0.85], [0, 0.85]]),
+      ball(0.15, 0, 1, 0),
+      new BoxGeometry(0.055, 0.24, 0.055).translate(0, 1.27, 0),
+      new BoxGeometry(0.17, 0.055, 0.055).translate(0, 1.29, 0),
+    ],
+    detail: [orbit(0.25, 1, 0.35, 0.013), orbit(0.25, 1, -0.6, 0.013), orbit(0.25, 1, Math.PI / 2, 0.013)],
+  }),
+};
+
+function lifted(body: BufferGeometry, height: number): BufferGeometry {
+  const { position } = body.attributes;
+  return body.setAttribute('lift', new BufferAttribute(Float32Array.from({ length: position.count }, (_, i) => Math.max(0, position.getY(i) / height)), 1));
+}
+
 const LINE = 0.026;
 /** Push every point outwards. Points in the same place go the same way, so corners stay closed. */
 function inflate(body: BufferGeometry): BufferGeometry {
@@ -213,13 +252,17 @@ const cache = new Map<string, PieceShape>();
 
 /** Geometry for a role, made once and shared by every board. */
 export function pieceShape(role: string, skin: Skin = 'classic'): PieceShape {
-  const key = `${skin} ${role}`;
+  const made = skin === 'atomic' ? ATOMIC : skin === 'cosmos' ? { ...MAKERS, ...COSMOS } : MAKERS;
+  // The glass skins cast the classic figures.
+  const key = `${made === MAKERS ? 'classic' : skin} ${role}`;
   let shape = cache.get(key);
   if (!shape) {
-    const { body, detail } = (skin === 'atomic' ? ATOMIC : MAKERS)[role]();
+    const { body, detail } = made[role]();
     const merged = merge(body);
     merged.computeBoundingBox();
-    shape = { body: merged, detail: detail ? merge(detail) : null, outline: skin === 'atomic' ? inflate(merged) : null, height: merged.boundingBox!.max.y };
+    const height = merged.boundingBox!.max.y;
+    lifted(merged, height);
+    shape = { body: merged, detail: detail ? merge(detail) : null, outline: skin === 'atomic' ? inflate(merged) : null, height };
     cache.set(key, shape);
   }
   return shape;

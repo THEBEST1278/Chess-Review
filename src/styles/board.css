@@ -362,6 +362,18 @@
 .board.board-3d.skin-atomic {
   background: radial-gradient(ellipse at 50% 35%, #7fd62c, #2f7d1c 45%, #0d2a10 85%);
 }
+.board.board-3d.skin-emerald {
+  background: radial-gradient(ellipse at 50% 40%, #6d7a4a, #23402c 50%, #0c1a12 88%);
+}
+.board.board-3d.skin-ruby {
+  background: radial-gradient(ellipse at 50% 38%, #a5825c, #4b2a22 55%, #1b0d0d 90%);
+}
+.board.board-3d.skin-seaglass {
+  background: radial-gradient(ellipse at 50% 40%, #a9c9c0, #4b7f76 50%, #17302e 90%);
+}
+.board.board-3d.skin-cosmos {
+  background: radial-gradient(circle at 12% 88%, #28407f66, transparent 32%), radial-gradient(circle at 90% 8%, #6a3f8a66, transparent 34%), radial-gradient(ellipse at 50% 40%, #151b3d, #05060f 80%);
+}
 .board-3d canvas {
   display: block;
   width: 100%;
@@ -395,4 +407,33 @@
 .settings-note {
   margin: 8px 0;
   font-size: 13px;
+}
+
+/* A preview of a 3D skin: two squares with a piece of each color. */
+.skin-dots {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--d) 50%, var(--l) 50%);
+}
+.skin-dots::before,
+.skin-dots::after {
+  content: '';
+  position: absolute;
+  top: 22%;
+  left: 11%;
+  width: 28%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #fff, var(--w) 42%);
+  box-shadow: 0 2px 4px #0008;
+}
+.skin-dots::after {
+  left: 61%;
+  background: radial-gradient(circle at 35% 28%, #ffffffc0, var(--b) 42%);
+}
+.swatches.skins {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }

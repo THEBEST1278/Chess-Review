@@ -17,21 +17,22 @@ export interface Fit {
 }
 
 /** The outermost points: the frame's corners and the tops of the pieces in the back rows. */
-const EDGES = [-1, 1].flatMap((side): [number, number][] => [
-  [-0.3, 4.35 * side],
-  [0, 4.35 * side],
+const edges = (reach: number, depth: number) => [-1, 1].flatMap((side): [number, number][] => [
+  [-depth, reach * side],
+  [0, reach * side],
   [1.35, 3.6 * side],
 ]);
 const FILL = 0.965;
 const LENS = 1 / Math.tan((FOV * Math.PI) / 360);
 
-/** `aspect` is width / height. */
-export function fit(aspect: number): Fit {
+/** `aspect` is width / height; the board reaches that far from its middle, and is that thick. */
+export function fit(aspect: number, reach = 4.35, thick = 0.3): Fit {
+  const outline = edges(reach, thick);
   const { tilt } = HOME;
   const look = (distance: number) => {
-    const points = EDGES.map(([y, z]) => {
+    const points = outline.map(([y, z]) => {
       const depth = distance - y * Math.cos(tilt) - z * Math.sin(tilt);
-      return { x: (LENS * 4.35) / depth / aspect, y: (LENS * (y * Math.sin(tilt) - z * Math.cos(tilt))) / depth };
+      return { x: (LENS * reach) / depth / aspect, y: (LENS * (y * Math.sin(tilt) - z * Math.cos(tilt))) / depth };
     });
     const top = Math.max(...points.map((p) => p.y));
     const bottom = Math.min(...points.map((p) => p.y));

@@ -46,10 +46,14 @@ export const PIECE_SETS: PieceSet[] = [
 export type AnimationSpeed = 'off' | 'fast' | 'normal' | 'slow';
 export const ANIMATION_MS: Record<AnimationSpeed, number> = { off: 0, fast: 100, normal: 180, slow: 320 };
 
-/** How the 3D board looks. Atomic brings its own colors. */
+/** How the 3D board looks (`look`: light and dark squares, White, Black; for the picker). All but Classic bring their own board. */
 export const SKINS_3D = [
-  { id: 'classic', name: 'Classic' },
-  { id: 'atomic', name: 'Atomic' },
+  { id: 'classic', name: 'Classic', look: ['#dfe4e9', '#8195a8', '#f3e8d2', '#2f343d'] },
+  { id: 'atomic', name: 'Atomic', look: ['#b9e487', '#2c7d33', '#f4f1de', '#59615d'] },
+  { id: 'emerald', name: 'Emerald', look: ['#e6cb90', '#0f6b3a', '#f08a2c', '#19c45a'] },
+  { id: 'ruby', name: 'Ruby', look: ['#b3aaa2', '#a01228', '#ffd685', '#e0203c'] },
+  { id: 'seaglass', name: 'Sea Glass', look: ['#bfe0d6', '#2f7867', '#ffffff', '#0f9c83'] },
+  { id: 'cosmos', name: 'Cosmos', look: ['#2b3a78', '#0b0f24', '#ffb84d', '#4d9bff'] },
 ] as const;
 export type Skin3D = (typeof SKINS_3D)[number]['id'];
 

@@ -37,7 +37,8 @@ function Toggle({ label, hint, k }: { label: string; hint?: string; k: keyof Boa
 
 export function BoardSettings({ onClose }: { onClose: () => void }) {
   const prefs = useBoardPrefs();
-  const atomic = prefs.view3d && prefs.skin3d === 'atomic';
+  const skin = SKINS_3D.find((s) => s.id === prefs.skin3d)!;
+  const ownColors = prefs.view3d && skin.id !== 'classic';
   const closeRef = useRef<HTMLButtonElement>(null);
   const base = document.baseURI;
 
@@ -89,18 +90,16 @@ export function BoardSettings({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
               {prefs.view3d && (
-                <div class="settings-row">
-                  <span>3D skin</span>
-                  <div class="seg" role="radiogroup" aria-label="3D skin">
-                    {SKINS_3D.map((s) => (
-                      <button key={s.id} type="button" role="radio" aria-checked={prefs.skin3d === s.id} class={prefs.skin3d === s.id ? 'on' : ''} onClick={() => setBoardPrefs({ skin3d: s.id })}>
-                        {s.name}
-                      </button>
-                    ))}
-                  </div>
+                <div class="swatches skins" role="radiogroup" aria-label="3D skin">
+                  {SKINS_3D.map((s) => (
+                    <button key={s.id} type="button" role="radio" aria-checked={skin === s} class={`swatch ${skin === s ? 'on' : ''}`} onClick={() => setBoardPrefs({ skin3d: s.id })}>
+                      <span class="skin-dots" style={{ '--l': s.look[0], '--d': s.look[1], '--w': s.look[2], '--b': s.look[3] } as Record<string, string>} />
+                      <span class="swatch-name">{s.name}</span>
+                    </button>
+                  ))}
                 </div>
               )}
-              {prefs.view3d && <p class="muted settings-note">Drag an empty part of the board to look around.{atomic && ' Atomic has its own board colors, so the ones below are for the other boards.'}</p>}
+              {prefs.view3d && <p class="muted settings-note">Drag an empty part of the board to look around.{ownColors && ` ${skin.name} has its own board colors, so the ones below are for the other boards.`}</p>}
               <div class="swatches" role="radiogroup" aria-label="Board colors">
                 {BOARD_THEMES.map((t) => (
                   <button
