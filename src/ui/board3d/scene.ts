@@ -4,7 +4,7 @@ import {
   MeshStandardMaterial, MeshToonMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
   type Material, type Texture,
 } from 'three';
-import { surroundings, toonBands } from './atomic';
+import { tapedFrame, toonBands } from './atomic';
 import { dotShape, pieceShape, ringShape, type Skin } from './pieces';
 import { eye, fit, FOV, HOME, TARGET, type Fit, type View } from './view';
 
@@ -116,7 +116,7 @@ export class BoardScene {
       const ink = new MeshBasicMaterial({ color: '#0c100b', side: BackSide });
       const toon = (color: string) => new MeshToonMaterial({ color, gradientMap });
       this.skins = { white: [toon('#f4f1de'), toon('#23271f'), ink], black: [toon('#59615d'), toon('#dfe8cf'), ink] };
-      this.scene.add(surroundings());
+      this.scene.add(tapedFrame());
     }
 
     const sun = new DirectionalLight('#fff4e2', atomic ? 2 : 2.3);
