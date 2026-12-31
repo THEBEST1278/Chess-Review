@@ -241,7 +241,33 @@ export function onLobbyMessage(lobby: Lobby, msg: Json, myId: string): Lobby {
   }
 }
 
-/** Clocks as [minutes, seconds added per move]. Lichess only pairs strangers here at 8 minutes or more. */
+/** Clocks as [minutes, seconds added per move]. Lichess only pairs strangers here in rapid games or slower. */
 export type Clock = [number, number];
-export const PAIRING_CLOCKS: Clock[] = [[10, 0], [10, 5], [15, 10], [30, 0], [30, 20]];
+export const PAIRING_CLOCKS: Clock[] = [[5, 5], [10, 0], [10, 5], [15, 10], [30, 0], [30, 20]];
 export const FRIEND_CLOCKS: Clock[] = [[3, 2], [5, 0], [5, 3], [10, 0], [15, 10], [30, 0]];
+
+export type Speed = 'bullet' | 'blitz' | 'rapid' | 'classical';
+
+/** Lichess sorts games by how long a side gets for 40 moves (https://lichess.org/faq#time-controls). */
+export function speedOf([minutes, increment]: Clock): Speed {
+  const seconds = minutes * 60 + increment * 40;
+  return seconds < 180 ? 'bullet' : seconds < 480 ? 'blitz' : seconds < 1500 ? 'rapid' : 'classical';
+}
+
+export interface Rating {
+  rating: number;
+  games: number;
+  /** Lichess isn't sure of it yet, and shows it with a question mark. */
+  unsure: boolean;
+}
+
+/** A player's ratings by speed, from their Lichess account. */
+export function accountRatings(account: unknown): Partial<Record<Speed, Rating>> {
+  const perfs = (account as Json | null)?.perfs as Json | undefined;
+  const out: Partial<Record<Speed, Rating>> = {};
+  for (const speed of LIVE_SPEEDS as Speed[]) {
+    const p = perfs?.[speed];
+    if (typeof p?.rating === 'number') out[speed] = { rating: p.rating, games: Number(p.games) || 0, unsure: !!p.prov };
+  }
+  return out;
+}

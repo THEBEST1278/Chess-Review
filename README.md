@@ -166,8 +166,8 @@ only normal chess. No login needed. The tests follow the examples in those docs;
 
 **Playing online** (Play → Online) uses the Board API with an optional Lichess login (OAuth with
 PKCE, `src/lib/lichessAuth.ts`). The token can only play games (`board:play`), is kept in this
-browser's storage and is revoked on log out. Lichess's own rules apply: strangers are paired at 10
-minutes or more, friends can also be challenged to blitz, and there is no bullet. Normal and
+browser's storage and is revoked on log out. Lichess's own rules apply: strangers are paired in
+rapid games or slower (5+5 is the quickest here), friends can also be challenged to blitz, and there is no bullet. Normal and
 Atomic chess only, since Lichess doesn't know Ply's other variants.
 
 There is a chat with your opponent (it can be hidden) and a rematch button with colors swapped. The

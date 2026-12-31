@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { challengeOf, isLoginReturn } from '../src/lib/lichessAuth';
 import { lineReader } from '../src/lib/lichessPlay';
-import { chatHistory, chatLine, clockText, EMPTY_LOBBY, onGameMessage, onLobbyMessage, onlineResult, plainCastling, runningClock, timeLeft, type OnlineGame } from '../src/lib/online';
+import { accountRatings, chatHistory, chatLine, clockText, EMPTY_LOBBY, FRIEND_CLOCKS, onGameMessage, onLobbyMessage, onlineResult, PAIRING_CLOCKS, plainCastling, runningClock, speedOf, timeLeft, type OnlineGame } from '../src/lib/online';
 
 // Messages follow the examples in Lichess's API docs.
 const state = (over = {}) => ({ type: 'gameState', moves: '', wtime: 300000, btime: 300000, winc: 0, binc: 0, status: 'started', ...over });
@@ -94,5 +94,25 @@ describe('talking to Lichess', () => {
   });
   it('recognises coming back from the login page', () => {
     expect([isLoginReturn('?code=a&state=b'), isLoginReturn('?error=access_denied&state=b'), isLoginReturn('?code=a'), isLoginReturn('')]).toEqual([true, true, false, false]);
+  });
+});
+
+describe('clocks to pick', () => {
+  it('are sorted into speeds like on Lichess', () => {
+    expect(([[1, 0], [3, 2], [5, 3], [5, 5], [8, 0], [15, 10], [30, 0]] as [number, number][]).map(speedOf)).toEqual(['bullet', 'blitz', 'blitz', 'rapid', 'rapid', 'rapid', 'classical']);
+  });
+  it('are only ones Lichess allows', () => {
+    expect(PAIRING_CLOCKS.map(speedOf).filter((s) => s === 'bullet' || s === 'blitz')).toEqual([]);
+    expect(FRIEND_CLOCKS.map(speedOf)).not.toContain('bullet');
+  });
+});
+
+describe('account ratings', () => {
+  it('are read per speed, and survive an odd answer', () => {
+    expect(accountRatings({ perfs: { rapid: { games: 12, rating: 1503, prov: true }, blitz: { games: 90, rating: 1610 }, puzzle: { rating: 2000 } } })).toEqual({
+      blitz: { rating: 1610, games: 90, unsure: false },
+      rapid: { rating: 1503, games: 12, unsure: true },
+    });
+    expect([null, {}, { perfs: { rapid: {} } }].map(accountRatings)).toEqual([{}, {}, {}]);
   });
 });
