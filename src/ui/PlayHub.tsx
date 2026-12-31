@@ -24,7 +24,7 @@ export interface PlayHubProps {
   mode: PlayMode;
   onMode: (m: PlayMode) => void;
   savedGame: SavedGame | null;
-  onPlay: (color: Color, level: number) => void;
+  onPlay: (color: Color, level: number, persona?: string) => void;
   onResume: () => void;
   savedFriendGame: FriendGame | null;
   onPlayFriend: (white: string, black: string, autoFlip: boolean, rules?: Pick<FriendGame, 'variant' | 'custom'>) => void;
@@ -122,7 +122,7 @@ export function PlayHub(props: PlayHubProps) {
           </button>
         ))}
       </div>
-      {props.mode === 'stockfish' && <PlaySetup saved={props.savedGame} onStart={props.onPlay} onResume={props.onResume} />}
+      {props.mode === 'stockfish' && <PlaySetup characters saved={props.savedGame} onStart={props.onPlay} onResume={props.onResume} />}
       {props.mode === 'friend' && <FriendSetup saved={props.savedFriendGame} onStart={props.onPlayFriend} onResume={props.onResumeFriend} />}
       {props.mode === 'online' && <OnlineLobby onOpen={props.onOpenOnline} />}
       {props.mode === 'variants' && <Variants {...props} />}

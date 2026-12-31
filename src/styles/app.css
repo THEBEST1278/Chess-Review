@@ -3152,3 +3152,129 @@ main {
     font-size: 13px;
   }
 }
+
+/* ---------- opponents with a personality ---------- */
+
+.persona-face {
+  flex: none;
+  display: block;
+  overflow: hidden;
+  border-radius: 28%;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--face) 70%, #fff), var(--face) 75%);
+}
+.persona-face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.personas {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+}
+.persona {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 2px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease), border-color 0.12s;
+}
+.persona:hover {
+  transform: translateY(-2px);
+  border-color: #3c4350;
+}
+.persona.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.persona strong {
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+}
+.persona-stars {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--accent);
+}
+.persona-stars i {
+  color: var(--line-2);
+}
+.persona-won {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--win);
+  color: #0d130e;
+  font-size: 12px;
+  font-weight: 800;
+}
+.persona-won.clean {
+  background: #ffcf4a;
+}
+.persona-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 460px;
+  min-height: 5.6em;
+  font-size: 14px;
+  text-align: center;
+}
+.persona-key {
+  margin: 0;
+  font-size: 12.5px;
+}
+.persona-says {
+  position: relative;
+  min-width: 0;
+  margin-left: auto;
+  padding: 6px 11px;
+  border-radius: 12px 12px 3px;
+  background: var(--surface-3);
+  font-size: 13px;
+  line-height: 1.25;
+  animation: persona-pop 0.25s var(--ease);
+}
+.persona-says + .thinking-dots {
+  display: none;
+}
+.persona-beaten {
+  color: var(--win);
+  font-size: 14px;
+}
+@keyframes persona-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@media (max-width: 420px) {
+  .personas {
+    gap: 6px;
+  }
+  .persona strong {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .persona-says {
+    animation: none;
+  }
+}

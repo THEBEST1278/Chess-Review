@@ -176,6 +176,12 @@ API has no rematch call, so a rematch is sent as a challenge with the same clock
 Engine help during a live game is cheating, so Stockfish games and reviews are locked in every
 Ply tab until it ends (`src/ui/liveGame.ts`).
 
+## Opponents with a personality
+
+Play → Stockfish has eight characters besides the plain levels (`src/config/personas.ts`). Stockfish rates the moves;
+each character adds its own taste (`src/lib/persona.ts`), such as taking things, pushing pawns or aiming at the king, and
+picks among the moves that don't give up more than its limit. Wins are kept in this browser.
+
 ## Training
 
 The **Train** tab has three kinds of practice. Progress stays in this browser.

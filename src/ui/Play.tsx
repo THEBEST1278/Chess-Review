@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { personaById } from '../config/personas';
 import { BOT_MIN_THINK_MS, botLevel } from '../config/play';
 import { getInteractiveEngine } from '../engine/interactive';
 import { variantEngine, type EngineFlavor } from '../engine/pool';
 import { fogGuesses, VARIANT_MAX_THINK_MS } from '../config/variants';
 import { variantOf, type CustomSetup } from '../lib/custom';
 import { pickBotMove } from '../lib/botpick';
+import { addWin, moodOf, pickPersonaMove, situation, type Trophies } from '../lib/persona';
 import { foggedSan, foggedView, guessPosition, vote } from '../lib/fog';
 import { appendUserMove, botName, buildPlayPgn, describeResult, resignation } from '../lib/play';
 import { gameFingerprint, parseGame, type Ply } from '../lib/pgn';
-import { save } from '../lib/storage';
+import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { searchWithSnails, snailPlan } from '../lib/snail';
 import { disguise, parseFen, squareName, toFen } from '../lib/variantRules';
@@ -17,6 +19,7 @@ import { foggedMaterial, materialOf } from '../lib/captured';
 import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, START, useLanding, useReplay, viewGame, withLuck } from './variantView';
 import { Board } from './Board';
 import { MoveList } from './MoveList';
+import { PersonaFace } from './PersonaFace';
 import type { GameSource } from './Review';
 import { isTyping } from './theme';
 import { openBoardSettings } from './BoardSettings';
@@ -27,6 +30,10 @@ export interface SavedGame {
   level: number;
   moves: string[];
   resigned: boolean;
+  /** One of the opponents with a personality (normal chess only); plays instead of the level. */
+  persona?: string;
+  /** You took a move back at some point. */
+  tookBack?: boolean;
   startedAt: number;
   /** Variant id; normal chess when missing. */
   variant?: string;
@@ -38,6 +45,7 @@ export interface SavedGame {
 
 export const SAVED_GAME_KEY = 'playGame';
 export const SAVED_VARIANT_KEY = 'variantGame';
+export const TROPHIES_KEY = 'personaWins';
 
 interface Props {
   initial: SavedGame;
@@ -45,6 +53,8 @@ interface Props {
   onReview: (source: GameSource) => void;
   onNewGame: () => void;
 }
+
+const COUNTED_KEY = 'personaCounted';
 
 /** What to announce about secret queens: one exposed by the last move, and at the end which pawns they were. */
 function secretQueenNews(last: Ply | undefined, you: Color, startFen: string | null | undefined): string[] {
@@ -83,7 +93,10 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.color === 'w' ? 'white' : 'black');
+  const [tookBack, setTookBack] = useState(!!initial.tookBack);
   const level = botLevel(initial.level);
+  const persona = initial.variant ? undefined : personaById(initial.persona);
+  const bot = persona?.name ?? 'Stockfish';
   const you = initial.color;
   const [variant] = useState(() => variantOf(initial));
   const engine = variant?.engine === 'fairy' ? variantEngine(variant.engineId ?? variant.id) : flavor;
@@ -107,8 +120,15 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const lastMove = shown && [shown.from, shown.to].filter((s) => !hidden?.includes(s) || (s === shown.to && !!shown.captured));
 
   useEffect(() => {
-    save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned } satisfies SavedGame);
-  }, [moves, resigned]);
+    save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned, tookBack } satisfies SavedGame);
+  }, [moves, resigned, tookBack]);
+
+  // Beaten: once for each game.
+  useEffect(() => {
+    if (!persona || result?.winner !== you || load(COUNTED_KEY, 0) === initial.startedAt) return;
+    save(COUNTED_KEY, initial.startedAt);
+    save(TROPHIES_KEY, addWin(load<Trophies>(TROPHIES_KEY, {}), persona.id, tookBack));
+  }, [!!result]);
 
   // Stockfish's turn.
   useEffect(() => {
@@ -122,6 +142,12 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     setError(null);
     const guesses = variant?.fog ? fogGuesses(level.level) : 1;
     const choose = async (): Promise<string | null> => {
+      if (persona) {
+        const res = await getInteractiveEngine(engine).search({ startFen: START, moves, depth: persona.depth, multiPv: persona.multiPv });
+        if (!live || !res) return null;
+        const { before, last } = situation(moves);
+        return pickPersonaMove(res.lines, persona, before, last, Math.random);
+      }
       // (Weighing hundreds of moves against the snails would take too long; the engine still sees them coming.)
       if (variant?.snails && variantGame && variantGame.legal.length <= 120) {
         const { position, since } = variantGame;
@@ -179,21 +205,22 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
     if (lastYours === undefined) return;
     getInteractiveEngine(engine).cancel();
     setThinking(false);
+    setTookBack(true);
     setMoves(moves.slice(0, lastYours));
     setPremoveReset((n) => n + 1);
     resetReplay();
   };
 
   const review = () => {
-    const pgn = buildPlayPgn({ moves, userColor: you, level, result });
+    const pgn = buildPlayPgn({ moves, userColor: you, level, persona: persona?.name, result });
     const date = new Date(initial.startedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
     onReview({
       id: gameFingerprint(parseGame(pgn)),
       pgn,
-      white: { name: you === 'w' ? 'You' : botName(level) },
-      black: { name: you === 'b' ? 'You' : botName(level) },
+      white: { name: you === 'w' ? 'You' : (persona?.name ?? botName(level)) },
+      black: { name: you === 'b' ? 'You' : (persona?.name ?? botName(level)) },
       userColor: you,
-      subtitle: `vs Stockfish · Level ${level.level} (${level.name}) · ${date}`,
+      subtitle: persona ? `vs ${persona.name} (${persona.title}) · ${date}` : `vs Stockfish · Level ${level.level} (${level.name}) · ${date}`,
     });
   };
 
@@ -212,23 +239,29 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
   const snailInfo = snailState(variant, (canReplay ? replayed : last)?.fenAfter ?? initial.startFen ?? variant?.startFen ?? '', !!result);
   const owner = (c: Color) => (c === you ? { name: 'You', own: 'your' } : { name: 'Stockfish', own: 'Stockfish’s' });
 
+  const mood = persona && moodOf(plies, you, result ? result.winner : undefined);
   const opponent = (
     <div class={`play-player play-bot ${thinking ? 'is-thinking' : ''}`}>
-      <span class="bot-avatar" aria-hidden="true">
+      {persona ? <PersonaFace persona={persona} size={40} /> : <span class="bot-avatar" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="20" height="20">
           <rect x="4" y="7" width="16" height="12" rx="4" fill="currentColor" opacity="0.9" />
           <circle cx="9.5" cy="13" r="1.6" fill="#14171c" />
           <circle cx="14.5" cy="13" r="1.6" fill="#14171c" />
           <path d="M12 3.5v3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
-      </span>
+      </span>}
       <div class="player-id">
-        <span class="player-name">Stockfish</span>
+        <span class="player-name">{bot}</span>
         <span class="player-rating">
-          Level {level.level} · {level.name}
+          {persona ? persona.title : `Level ${level.level} · ${level.name}`}
           <Captured material={material} color={you === 'w' ? 'b' : 'w'} />
         </span>
       </div>
+      {mood && !thinking && (
+        <span key={mood + (mood === 'hello' ? '' : plies.length)} class="persona-says">
+          {persona.says[mood]}
+        </span>
+      )}
       <span class="thinking-dots" aria-hidden={!thinking}>
         <i />
         <i />
@@ -307,10 +340,11 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
           ))}
           {result ? (
             <>
-              <span class="play-result">{outcome === 'win' ? 'You won!' : outcome === 'loss' ? 'Stockfish won' : 'Draw'}</span>
+              <span class="play-result">{outcome === 'win' ? 'You won!' : outcome === 'loss' ? `${bot} won` : 'Draw'}</span>
               <span class="muted">
-                {describeResult(result, you)} · {result.result.replace('1/2-1/2', '½–½')}
+                {describeResult(result, you, bot)} · {result.result.replace('1/2-1/2', '½–½')}
               </span>
+              {persona && outcome === 'win' && <strong class="persona-beaten">✓ {bot} beaten{tookBack ? '. Now try it without take-backs for a gold ✓' : ' without a single take-back!'}</strong>}
               <div class="play-actions">
                 {!variant && (
                   <button class="btn btn-primary" onClick={review}>
@@ -336,9 +370,9 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
             </>
           ) : (
             <>
-              <span class="play-result">{thinking ? 'Stockfish is thinking…' : turn === you ? 'Your move' : 'Waiting…'}</span>
+              <span class="play-result">{thinking ? `${bot} is thinking…` : turn === you ? 'Your move' : 'Waiting…'}</span>
               <span class="muted">
-                {variant && `${variant.name} · `}You play {you === 'w' ? 'White' : 'Black'} · Level {level.level} ({level.name})
+                {variant && `${variant.name} · `}You play {you === 'w' ? 'White' : 'Black'} · {persona ? persona.title : `Level ${level.level} (${level.name})`}
               </span>
               {snailInfo && <span class="muted">🐌 {snailInfo.clock}</span>}
               {error && <p class="error">{error}</p>}
@@ -348,12 +382,12 @@ export function Play({ initial, flavor, onReview, onNewGame }: Props) {
 
         <div class="card moves-card">
           <MoveList plies={shownPlies} moves={[]} current={canReplay ? at : plies.length} onSelect={(n) => canReplay && goTo(n)} badges={false} />
-          {!plies.length && <p class="muted play-empty">{you === 'w' ? 'You move first. Good luck!' : 'Stockfish moves first…'}</p>}
+          {!plies.length && <p class="muted play-empty">{you === 'w' ? 'You move first. Good luck!' : `${bot} moves first…`}</p>}
         </div>
 
         <div class="play-buttons">
           {!variant?.noTakeBack && (
-            <button class="btn" onClick={takeBack} disabled={!canTakeBack} title="Undo your last move and Stockfish's reply">
+            <button class="btn" onClick={takeBack} disabled={!canTakeBack} title="Undo your last move and the reply">
               Take back
             </button>
           )}

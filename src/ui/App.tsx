@@ -330,7 +330,7 @@ export function App() {
               mode: playMode,
               onMode: setPlayMode,
               savedGame: tab === 'play' && playMode === 'stockfish' ? unfinishedGame(SAVED_GAME_KEY) : null,
-              onPlay: (color, level) => startPlay({ color, level, moves: [], resigned: false, startedAt: Date.now() }),
+              onPlay: (color, level, persona) => startPlay({ color, level, persona, moves: [], resigned: false, startedAt: Date.now() }),
               onResume: () => {
                 const g = unfinishedGame(SAVED_GAME_KEY);
                 if (g) startPlay(g);

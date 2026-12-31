@@ -63,11 +63,11 @@ const DRAW_TEXT: Record<string, string> = {
 };
 
 /** "You won by checkmate", "Stockfish won by checkmate", "You resigned", "Draw by stalemate". */
-export function describeResult(r: PlayResult, userColor: Color): string {
+export function describeResult(r: PlayResult, userColor: Color, bot = 'Stockfish'): string {
   if (r.reason === 'resignation') return 'You resigned';
-  if (r.reason === 'snail') return r.winner === null ? 'The snails caught both kings' : `The snail caught ${r.winner === userColor ? 'Stockfish’s' : 'your'} king`;
+  if (r.reason === 'snail') return r.winner === null ? 'The snails caught both kings' : `The snail caught ${r.winner === userColor ? `${bot}’s` : 'your'} king`;
   if (r.winner === null) return DRAW_TEXT[r.reason] ?? 'Draw';
-  return `${r.winner === userColor ? 'You' : 'Stockfish'} won by ${r.reason === 'king-capture' ? 'capturing the king' : r.reason === 'explosion' ? 'blowing up the king' : r.reason}`;
+  return `${r.winner === userColor ? 'You' : bot} won by ${r.reason === 'king-capture' ? 'capturing the king' : r.reason === 'explosion' ? 'blowing up the king' : r.reason}`;
 }
 
 /** The same for two named players: "Ana won by checkmate", "Ben resigned", "Draw by agreement". */
@@ -83,14 +83,14 @@ export function botName(level: BotLevel): string {
 }
 
 /** PGN of a finished (or abandoned) game against the bot, ready for review. */
-export function buildPlayPgn(opts: { moves: string[]; userColor: Color; level: BotLevel; result: PlayResult | null; date?: Date }): string {
-  const bot = botName(opts.level);
+export function buildPlayPgn(opts: { moves: string[]; userColor: Color; level: BotLevel; persona?: string; result: PlayResult | null; date?: Date }): string {
+  const bot = opts.persona ? `${opts.persona} (Stockfish)` : botName(opts.level);
   return pgnOf(opts.moves, opts.date, {
     Event: 'Ply vs Stockfish',
     White: opts.userColor === 'w' ? 'You' : bot,
     Black: opts.userColor === 'b' ? 'You' : bot,
     Result: opts.result?.result ?? '*',
-    ...(opts.result && { Termination: describeResult(opts.result, opts.userColor) }),
+    ...(opts.result && { Termination: describeResult(opts.result, opts.userColor, opts.persona) }),
   });
 }
 
