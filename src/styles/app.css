@@ -3278,3 +3278,95 @@ main {
     animation: none;
   }
 }
+
+/* ---------- app and backup ---------- */
+
+.footer .app-button {
+  display: flex;
+  margin: 0 auto 18px;
+}
+.restored-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-color: var(--win);
+}
+.settings.app-panel {
+  width: min(560px, 100%);
+}
+.app-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 18px;
+  overflow-y: auto;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.app-panel-body h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.app-panel-body p {
+  margin: 0 0 12px;
+}
+.app-panel-body p:last-child {
+  margin-bottom: 0;
+}
+.app-panel-body ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+.app-panel-body .muted {
+  font-size: 13px;
+}
+.app-panel-body .btn + .offline-state {
+  margin-top: 12px;
+}
+.offline-state {
+  color: var(--text-2);
+}
+.offline-state.is-ready,
+.app-panel-good {
+  color: var(--win);
+}
+.app-panel-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.restore {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+}
+.restore .app-panel-buttons {
+  margin: 0;
+}
+.restore table {
+  width: 100%;
+  margin-bottom: 10px;
+  border-collapse: collapse;
+}
+.restore th,
+.restore td {
+  padding: 5px 4px;
+  text-align: right;
+  vertical-align: bottom;
+}
+.restore th[scope='row'] {
+  font-weight: 400;
+  text-align: left;
+  color: var(--text-2);
+}
+.restore tbody tr {
+  border-top: 1px solid var(--line);
+}
+.restore small {
+  display: block;
+  font-weight: 400;
+  color: var(--text-2);
+}

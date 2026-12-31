@@ -9,7 +9,9 @@ import { secretQueenStart } from '../lib/variantRules';
 import { variantById } from '../config/variants';
 import { SITES, siteOfUrl, type SiteId } from '../lib/sites';
 import { load, save } from '../lib/storage';
+import { AppPanel, justRestored } from './AppPanel';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
+import { useInstall } from './install';
 import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
 import { clearLive, liveGameId, useLiveGame } from './liveGame';
 import { sourceFromSite } from './gameSource';
@@ -69,6 +71,10 @@ export function App() {
   });
   const [flavors, setFlavors] = useState<EngineFlavor[]>([LITE_ENGINE]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appOpen, setAppOpen] = useState(false);
+  const [restored, setRestored] = useState(justRestored);
+  const { installed } = useInstall();
+  const atHome = !online && !train && !source && !play && !friend;
   useEffect(() => {
     const open = () => setSettingsOpen(true);
     window.addEventListener(OPEN_SETTINGS_EVENT, open);
@@ -259,6 +265,14 @@ export function App() {
       </header>
 
       <main>
+        {restored && atHome && (
+          <div class="notice restored-notice" role="status">
+            <strong>✓ Your backup is loaded.</strong>
+            <button class="btn btn-ghost" onClick={() => setRestored(false)}>
+              OK
+            </button>
+          </div>
+        )}
         {locked && (
           <div class="notice live-notice" role="status">
             <span>
@@ -369,7 +383,14 @@ export function App() {
 
       {settingsOpen && <BoardSettings onClose={() => setSettingsOpen(false)} />}
 
+      {appOpen && <AppPanel onClose={() => setAppOpen(false)} />}
+
       <footer class="footer muted">
+        {atHome && (
+          <button type="button" class="btn app-button" onClick={() => setAppOpen(true)}>
+            {installed ? 'Back up your progress' : 'Install the app · Back up'}
+          </button>
+        )}
         Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> and <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">Fairy-Stockfish</a> (GPL-3.0) · Openings:{' '}
         <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · Puzzles: <a href="https://database.lichess.org/#puzzles">Lichess</a> (CC0) · Games: Chess.com and Lichess public APIs
       </footer>

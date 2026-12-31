@@ -31,7 +31,7 @@ than double-clicking `index.html`.
 `main`. One-time setup in the GitHub repository: **Settings → Pages → Source: GitHub
 Actions**. The site is then at `https://businessempirehtml.github.io/Chess-Review/`. On a
 phone, use **Add to Home Screen** (Safari's Share menu, or Chrome's ⋮ menu) to open it
-full-screen with its own icon. Analysis is slower on phones than on a computer, so the
+full-screen with its own icon; it then works offline too (see below). Analysis is slower on phones than on a computer, so the
 **Fast** depth is a good choice there.
 
 ### Optional: the full-strength engine
@@ -200,6 +200,14 @@ The **Train** tab has three kinds of practice. Progress stays in this browser.
   the move that gives away the win or the draw.
 
 Training is locked while an online game is on, like the engine.
+
+## Offline and backup
+
+- **Offline**: every build writes a service worker, `sw.js`, with a list of all files and their hashes
+  (`scripts/offline-plugin.ts`, `scripts/service-worker.js`). It keeps a copy of the site (about 6 MB; not the optional
+  full-strength engine) on the device. The page itself is always asked for online first, so a refresh gets the newest version.
+- **Backup**: "Install the app · Back up" at the bottom of the home screen saves everything kept in the browser to a JSON file, and
+  loads it again (`src/lib/backup.ts`). The Lichess login is left out. A new `localStorage` key has to be added to the list there.
 
 ## Stats and sounds
 

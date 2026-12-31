@@ -1,6 +1,6 @@
 /** localStorage helpers that never throw (private mode, blocked storage, file://). */
 
-const PREFIX = 'chess-review:';
+export const PREFIX = 'chess-review:';
 
 export function load<T>(key: string, fallback: T): T {
   try {
