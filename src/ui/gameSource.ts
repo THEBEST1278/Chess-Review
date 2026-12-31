@@ -9,6 +9,7 @@ export function sourceFromSite(g: SiteGame, username: string): GameSource {
     pgn: g.pgn,
     white: { name: g.white.username, rating: g.white.rating },
     black: { name: g.black.username, rating: g.black.rating },
+    playedAt: g.endTime * 1000,
     userColor: playerColor(g, username) ?? undefined,
     subtitle: `${g.timeClass[0].toUpperCase() + g.timeClass.slice(1)} · ${formatTimeControl(g.timeControl)} · ${date}${g.rated ? '' : ' · unrated'}`,
   };

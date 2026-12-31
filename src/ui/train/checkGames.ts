@@ -1,4 +1,4 @@
-/** Looks for mistakes in the latest games of a player, one game after the other. */
+/** Collects the mistakes and stats of the latest games of a player, one game after the other. */
 import { ANALYSIS_PRESETS } from '../../config/classification';
 import type { EngineFlavor } from '../../engine/pool';
 import { cacheKey, getCached } from '../../lib/cache';
@@ -7,11 +7,12 @@ import { mistakesOf } from '../../lib/mistakes';
 import { detectBook, loadOpeningBook } from '../../lib/openings';
 import { parseGame } from '../../lib/pgn';
 import { buildReport } from '../../lib/review';
+import { statOf } from '../../lib/stats';
 import type { Site } from '../../lib/sites';
 import type { PositionEval } from '../../lib/types';
 import { sourceFromSite } from '../gameSource';
 import { analyzeGame } from '../useAnalysis';
-import { loadChecked, markChecked, saveMistakes } from './progress';
+import { loadChecked, markChecked, saveMistakes, saveStat } from './progress';
 
 const MAX_PAGES = 3;
 /** Shorter games (aborted, or left at once) have nothing to learn from. */
@@ -66,7 +67,12 @@ export async function checkGames(site: Site, username: string, count: number, fl
       signal.throwIfAborted();
       const mine = source.userColor === 'w' ? source.white : source.black;
       const rival = source.userColor === 'w' ? source.black : source.white;
-      const mistakes = mistakesOf(game, buildReport(game, evals, detectBook(game, book)), { id: source.id, color: source.userColor, player: mine.name, rival: rival.name }, g.endTime * 1000);
+      const info = { id: source.id, color: source.userColor, player: mine.name, rival: rival.name, at: g.endTime * 1000 };
+      const bookInfo = detectBook(game, book);
+      const review = buildReport(game, evals, bookInfo);
+      const mistakes = mistakesOf(game, review, info, info.at);
+      const stat = statOf(game, review, bookInfo.opening?.name, info);
+      if (stat) saveStat(stat);
       saveMistakes(source.id, mistakes);
       found += mistakes.length;
     }

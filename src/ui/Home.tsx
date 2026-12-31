@@ -14,9 +14,10 @@ import type { EngineFlavor } from '../engine/pool';
 import { load } from '../lib/storage';
 import { PlayHub, type PlayHubProps } from './PlayHub';
 import type { TrainSession } from './train/Train';
+import { Stats } from './Stats';
 import { TrainHub } from './train/TrainHub';
 
-export type HomeTab = 'games' | 'pgn' | 'play' | 'train';
+export type HomeTab = 'games' | 'pgn' | 'play' | 'train' | 'stats';
 
 export interface ListState {
   username: string;
@@ -152,13 +153,16 @@ export function Home(props: Props) {
             Your games
           </button>
           <button role="tab" aria-selected={tab === 'pgn'} class={tab === 'pgn' ? 'on' : ''} onClick={() => onTab('pgn')}>
-            Paste PGN
+            <span class="tab-more">Paste </span>PGN
           </button>
           <button role="tab" aria-selected={tab === 'play'} class={tab === 'play' ? 'on' : ''} onClick={() => onTab('play')}>
             Play
           </button>
           <button role="tab" aria-selected={tab === 'train'} class={tab === 'train' ? 'on' : ''} onClick={() => onTab('train')}>
             Train
+          </button>
+          <button role="tab" aria-selected={tab === 'stats'} class={tab === 'stats' ? 'on' : ''} onClick={() => onTab('stats')}>
+            Stats
           </button>
         </div>
 
@@ -211,6 +215,8 @@ export function Home(props: Props) {
           <PlayHub {...props.playHub} />
         ) : tab === 'train' ? (
           <TrainHub flavor={props.flavor} onStart={props.onTrain} />
+        ) : tab === 'stats' ? (
+          <Stats flavor={props.flavor} />
         ) : (
           <div class="pgn-box">
             <textarea

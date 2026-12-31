@@ -9,10 +9,11 @@ import { EndgamePractice } from './EndgamePractice';
 import { toPractice, type Mistake } from '../../lib/mistakes';
 import { Mistakes } from './Mistakes';
 import { loadMistakes, loadOwnLines } from './progress';
+import { Rush } from './Rush';
 import { Puzzles } from './Puzzles';
 
 /** What is being practiced. Saved, so a refresh carries on with it. */
-export type TrainSession = { kind: 'puzzles'; theme: string } | { kind: 'drill'; keys: string[] } | { kind: 'endgame'; id: string }
+export type TrainSession = { kind: 'puzzles'; theme: string } | { kind: 'rush' } | { kind: 'drill'; keys: string[] } | { kind: 'endgame'; id: string }
   /** One game's mistakes, or those of one player (or everyone) that are due. */
   | { kind: 'mistakes'; game: string }
   | { kind: 'mistakes'; player: string | null };
@@ -31,6 +32,7 @@ const mistakesFor = (s: MistakeSession): Mistake[] => ('game' in s ? loadMistake
 export function savedSession(): TrainSession | null {
   const s = load<TrainSession | null>(SESSION_KEY, null);
   if (s?.kind === 'puzzles') return s.theme === 'mixed' || s.theme === 'missed' || PUZZLE_THEMES.some(([id]) => id === s.theme) ? s : null;
+  if (s?.kind === 'rush') return s;
   if (s?.kind === 'drill') return Array.isArray(s.keys) && drillLines(s.keys).length ? s : null;
   if (s?.kind === 'endgame') return ENDGAMES.some((e) => e.id === s.id) ? s : null;
   if (s?.kind === 'mistakes') return mistakesFor(s).length ? s : null;
@@ -45,6 +47,7 @@ function MistakeRound({ session, ...props }: { session: MistakeSession; flavor: 
 
 export function Train({ session, flavor, onSession, onExit }: { session: TrainSession; flavor: EngineFlavor; onSession: (s: TrainSession) => void; onExit: () => void }) {
   if (session.kind === 'puzzles') return <Puzzles theme={session.theme} onExit={onExit} />;
+  if (session.kind === 'rush') return <Rush onRetry={() => onSession({ kind: 'puzzles', theme: 'missed' })} onExit={onExit} />;
   if (session.kind === 'drill') return <Drill lines={drillLines(session.keys)} onExit={onExit} />;
   if (session.kind === 'mistakes') return <MistakeRound session={session} flavor={flavor} onExit={onExit} />;
   return <EndgamePractice key={session.id} endgame={ENDGAMES.find((e) => e.id === session.id)!} flavor={flavor} onNext={(id) => onSession({ kind: 'endgame', id })} onExit={onExit} />;

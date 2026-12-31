@@ -8,8 +8,10 @@ import './styles/app.css';
 import './styles/board.css';
 import { App } from './ui/App';
 import { initBoardPrefs } from './ui/boardPrefs';
+import { initSounds } from './ui/sounds';
 import { applyThemeVars } from './ui/theme';
 
 applyThemeVars();
 initBoardPrefs();
+initSounds();
 render(<App />, document.getElementById('app')!);

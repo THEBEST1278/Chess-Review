@@ -7,6 +7,7 @@ import { detectBook, loadOpeningBook, type BookInfo } from '../lib/openings';
 import { parseGame, PgnError, sideToMove, uciLineToSan, uciToSan, type ParsedGame, type Ply } from '../lib/pgn';
 import { buildReport, positionEval, type GameReport } from '../lib/review';
 import { mistakesOf } from '../lib/mistakes';
+import { dateOf, statOf } from '../lib/stats';
 import { siteOfUrl } from '../lib/sites';
 import { CLASSIFICATION_ORDER, type Color, type PositionEval } from '../lib/types';
 import { whiteView, type WhiteView } from '../lib/winprob';
@@ -18,7 +19,7 @@ import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { ExplorePanel } from './ExplorePanel';
 import { MoveList } from './MoveList';
-import { loadMistakes, markChecked, saveMistakes } from './train/progress';
+import { loadMistakes, loadStats, markChecked, saveMistakes, saveStat } from './train/progress';
 import { useAnalysis, type AnalysisStatus } from './useAnalysis';
 import { isTyping } from './theme';
 import { useExplore } from './useExplore';
@@ -35,6 +36,8 @@ export interface GameSource {
   /** The searched user's color, if known. Sets the default orientation. */
   userColor?: Color;
   subtitle?: string;
+  /** When it was played (ms). */
+  playedAt?: number;
 }
 
 interface Props {
@@ -169,13 +172,16 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
   );
   const views = useMemo(() => (game ? game.fens.map((_, i) => viewAt(game, evals, i)) : []), [game, evals]);
 
-  // Your mistakes become practice puzzles (Train → My games).
+  // Your mistakes become practice puzzles (Train → My games), and the game counts for your stats.
   const [mistakes, setMistakes] = useState(0);
   useEffect(() => {
     const you = source.userColor;
     if (!you || !game || !report?.complete) return setMistakes(0);
     const [mine, rival] = you === 'w' ? [source.white, source.black] : [source.black, source.white];
     saveMistakes(source.id, mistakesOf(game, report, { id: source.id, color: you, player: mine.name, rival: rival.name }, Date.now()));
+    const at = source.playedAt ?? dateOf(game.headers) ?? loadStats().find((s) => s.id === source.id)?.at ?? Date.now();
+    const stat = statOf(game, report, book.opening?.name, { id: source.id, at, color: you, player: mine.name, rival: rival.name });
+    if (stat) saveStat(stat);
     markChecked(source.id);
     setMistakes(loadMistakes().filter((m) => m.game === source.id && !m.gone).length);
   }, [report]);

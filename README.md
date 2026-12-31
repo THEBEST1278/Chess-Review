@@ -183,6 +183,8 @@ The **Train** tab has three kinds of practice. Progress stays in this browser.
 - **Puzzles**: 5,206 of them, bundled from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0) by
   `scripts/build-puzzles.mjs`: for each theme an even spread of ratings, popular ones only. Your rating
   picks the next puzzle; only the first try counts, and any checkmate is accepted.
+- **Puzzle rush**: three minutes, three misses, harder with every puzzle solved (`src/lib/rush.ts`). It leaves your
+  puzzle rating alone.
 - **My games**: the mistakes, blunders and missed chances of your reviewed games, as puzzles
   (`src/lib/mistakes.ts`). "Check 5 games" looks through your latest games at Fast depth. Any move about
   as good as the best one counts, and solved ones come back like the openings do.
@@ -192,6 +194,12 @@ The **Train** tab has three kinds of practice. Progress stays in this browser.
   the move that gives away the win or the draw.
 
 Training is locked while an online game is on, like the engine.
+
+## Stats and sounds
+
+- **Stats** adds up the games you review: accuracy over time, results by opening, and mistakes per 100 moves in
+  the opening, middlegame and endgame (`src/lib/stats.ts`). Kept in this browser, up to 500 games.
+- **Sounds** are made with Web Audio (`src/ui/sounds.ts`), so there are no audio files. The speaker button mutes them.
 
 ## Keyboard
 

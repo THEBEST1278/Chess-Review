@@ -7,7 +7,7 @@ import { allLines, isDue, linesOf, ownDrill, readOwnLine, whenDue, type DrillLin
 import { newProgress } from '../../lib/puzzles';
 import { load, save } from '../../lib/storage';
 import type { Color } from '../../lib/types';
-import { CARDS_KEY, loadCards, loadEndgames, loadOwnLines, OWN_LINES_KEY, PROGRESS_KEY, savedProgress } from './progress';
+import { CARDS_KEY, loadCards, loadEndgames, loadOwnLines, OWN_LINES_KEY, PROGRESS_KEY, savedProgress, loadRush } from './progress';
 import { MistakeHub } from './MistakeHub';
 import type { TrainSession } from './Train';
 
@@ -52,6 +52,7 @@ export function TrainHub({ flavor, onStart }: { flavor: EngineFlavor; onStart: S
 
 function PuzzleHub({ onStart }: { onStart: Start }) {
   const [progress, setProgress] = useState(savedProgress);
+  const [rush] = useState(loadRush);
   const start = (theme: string) => onStart({ kind: 'puzzles', theme });
 
   if (!progress) {
@@ -95,6 +96,9 @@ function PuzzleHub({ onStart }: { onStart: Start }) {
       </div>
       <button class="btn btn-primary btn-lg" onClick={() => start('mixed')}>
         Solve puzzles
+      </button>
+      <button class="btn btn-lg" onClick={() => onStart({ kind: 'rush' })}>
+        Puzzle rush{rush.best > 0 && ` · best ${rush.best}`}
       </button>
       {progress.missed.length > 0 && (
         <button class="btn" onClick={() => start('missed')}>

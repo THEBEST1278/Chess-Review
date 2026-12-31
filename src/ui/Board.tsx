@@ -6,9 +6,12 @@ import { premove } from '@lichess-org/chessground/premove';
 import type { Key, Piece } from '@lichess-org/chessground/types';
 import { h, type ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { soundFor, type Heard } from '../lib/boardSound';
 import type { Classification } from '../lib/types';
 import { Badge } from './Badge';
 import { ANIMATION_MS, useBoardPrefs } from './boardPrefs';
+import { LANDS, TOPPLE_MS } from './board3d/topple';
+import { play } from './sounds';
 import { PromotionPicker } from './PromotionPicker';
 import { CLASS_COLORS, withAlpha } from './theme';
 
@@ -309,11 +312,29 @@ function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck
   );
 }
 
+/** Moves, captures and checks can be heard, on either board. */
+function useSounds({ fen, lastMove, inCheck = false, mate = false, booms, fog, orientation }: BoardProps) {
+  const { animation } = useBoardPrefs();
+  const now: Heard = { fen, lastMove, check: inCheck, mate, boom: !!booms?.length, fogFor: fog && orientation };
+  const before = useRef(now);
+  useEffect(() => {
+    const sound = soundFor(before.current, now);
+    before.current = now;
+    if (!sound) return;
+    const travel = ANIMATION_MS[animation];
+    const stops = [play(sound, sound === 'boom' ? 0 : travel * 0.6)];
+    // The king hits the board a little later.
+    if (sound === 'mate' && travel) stops.push(play('thud', travel + TOPPLE_MS * LANDS));
+    return () => stops.forEach((stop) => stop());
+  }, [fen]);
+}
+
 type Board3DType = ComponentType<BoardProps & { onFail: () => void }>;
 let board3D: Board3DType | null = null;
 
 /** The board, flat or in 3D (which is only downloaded once somebody turns it on). */
 export function Board(props: BoardProps) {
+  useSounds(props);
   const { view3d } = useBoardPrefs();
   const [Loaded, setLoaded] = useState<Board3DType | null>(() => board3D);
   const [failed, setFailed] = useState(false);

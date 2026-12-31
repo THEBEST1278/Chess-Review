@@ -13,6 +13,7 @@ import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSetti
 import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
 import { clearLive, liveGameId, useLiveGame } from './liveGame';
 import { sourceFromSite } from './gameSource';
+import { MuteButton } from './MuteButton';
 import { Home, type Filters, type HomeTab, type ListState } from './Home';
 import { isUnfinished, Play, SAVED_GAME_KEY, SAVED_VARIANT_KEY, type SavedGame } from './Play';
 import { Online } from './Online';
@@ -252,6 +253,7 @@ export function App() {
         </button>
         <div class="topbar-right">
           <span class="topbar-note">Runs locally · Stockfish 19</span>
+          <MuteButton />
           <SettingsButton class="btn-ghost" />
         </div>
       </header>
