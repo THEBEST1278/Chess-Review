@@ -21,6 +21,7 @@ import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, sna
 import { Board } from './Board';
 import { countGame } from './daily';
 import { MoveList } from './MoveList';
+import { LadderPath } from './LadderPath';
 import { PersonaFace } from './PersonaFace';
 import type { GameSource } from './Review';
 import { isTyping } from './theme';
@@ -99,6 +100,8 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
   const [error, setError] = useState<string | null>(null);
   /** Who the win just unlocked. */
   const [news, setNews] = useState<string | null>(null);
+  /** This win took you further up the ladder. */
+  const [climbed, setClimbed] = useState(false);
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.color === 'w' ? 'white' : 'black');
   const [tookBack, setTookBack] = useState(!!initial.tookBack);
   const level = botLevel(initial.level);
@@ -138,7 +141,10 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
     const after = addWin(before, persona.id, tookBack);
     save(TROPHIES_KEY, after);
     const next = nextRival(after);
-    if (!isBeaten(before, persona)) setNews(!rematchesOpen(before) && rematchesOpen(after) ? 'You climbed the whole ladder! Now everyone wants a rematch, and they’ve practiced.' : isOpen(before, next) ? null : `${next.name} is unlocked!`);
+    if (!isBeaten(before, persona)) {
+      setClimbed(!load('playAnyone', false));
+      setNews(!rematchesOpen(before) && rematchesOpen(after) ? 'You climbed the whole ladder! Now everyone wants a rematch, and they’ve practiced.' : isOpen(before, next) ? null : `${next.name} is unlocked!`);
+    }
   }, [!!result]);
   useEffect(() => {
     if (result) countGame(`p${initial.startedAt}`, moves.length, !resigned);
@@ -361,6 +367,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext }: Props) {
               </span>
               {persona && outcome === 'win' && <strong class="persona-beaten">✓ {bot} beaten{tookBack ? '. Now try it without take-backs for a gold ✓' : ' without a single take-back!'}</strong>}
               {news && <strong class="persona-news">{news}</strong>}
+              {climbed && persona && <LadderPath round={persona.of ? 'rematch' : 'first'} trophies={loadTrophies()} />}
               <div class="play-actions">
                 {next && next !== persona && (
                   <button class="btn btn-primary" onClick={() => onNext(next.id)}>

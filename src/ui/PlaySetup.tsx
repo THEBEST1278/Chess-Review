@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
 import { personaById, PERSONAS, REMATCHES, type Persona } from '../config/personas';
 import { BOT_LEVELS, botLevel } from '../config/play';
-import { beatenOf, isOpen, keyTo, nextRival, rematchesOpen } from '../lib/ladder';
+import { beatenOf, isBeaten, isOpen, keyTo, nextRival, rematchesOpen } from '../lib/ladder';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
-import { PersonaFace } from './PersonaFace';
+import { LadderPath } from './LadderPath';
 import { loadTrophies, type SavedGame } from './Play';
 
 export type ColorChoice = Color | 'random';
@@ -20,13 +20,6 @@ interface Props {
   onResume: () => void;
 }
 
-const Stars = ({ n }: { n: number }) => (
-  <span class="persona-stars" aria-hidden="true">
-    {'★'.repeat(n)}
-    <i>{'★'.repeat(5 - n)}</i>
-  </span>
-);
-
 export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Props) {
   const [color, setColor] = useState<ColorChoice>(() => load<ColorChoice>('playColor', 'w'));
   const [level, setLevel] = useState<number>(() => load('playLevel', 3));
@@ -37,7 +30,8 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
   const open = (p: Persona, free = anyone) => free || isOpen(trophies, p);
   const [persona, setPersona] = useState(() => {
     const last = personaById(load('playPersona', ''));
-    return last && open(last) ? last : nextRival(trophies);
+    // On the road, on to whoever is next.
+    return last && (anyone || (open(last) && !isBeaten(trophies, last))) ? last : nextRival(trophies);
   });
   const again = !!persona.of;
   const people = again ? REMATCHES : PERSONAS;
@@ -123,32 +117,7 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
             ))}
           </div>
         )}
-        <div class="personas" role="radiogroup" aria-label="Opponent">
-          {people.map((p) => {
-            const won = trophies[p.id];
-            const shut = !open(p);
-            const mark = won?.wins ? (won.clean ? 'beaten without take-backs' : 'beaten') : '';
-            return (
-              <button key={p.id} type="button" role="radio" aria-checked={p === persona} aria-label={`${p.name}, ${p.title}, difficulty ${p.stars} of 5${mark && `, ${mark}`}${shut ? ', locked' : ''}`} class={`persona ${p === persona ? 'on' : ''} ${shut ? 'locked' : ''}`} onClick={() => setPersona(p)}>
-                <PersonaFace persona={p} size={52} />
-                <strong>{p.name}</strong>
-                <Stars n={p.stars} />
-                {shut && (
-                  <span class="persona-lock" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="12" height="12">
-                      <path d="M7 10V8a5 5 0 0 1 10 0v2h1.5v10h-13V10zM9.5 10h5V8a2.5 2.5 0 0 0-5 0z" fill="currentColor" />
-                    </svg>
-                  </span>
-                )}
-                {mark && (
-                  <span class={`persona-won ${won.clean ? 'clean' : ''}`} title={mark[0].toUpperCase() + mark.slice(1)}>
-                    ✓
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <LadderPath key={again ? 'rematch' : 'first'} round={again ? 'rematch' : 'first'} trophies={trophies} anyone={anyone} selected={persona} onPick={setPersona} onFinish={again ? undefined : () => setPersona(REMATCHES[0])} />
         <div class="persona-info" aria-live="polite">
           <strong>{persona.title}</strong>
           <span>{persona.blurb}</span>

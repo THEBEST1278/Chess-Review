@@ -20,7 +20,7 @@ export const MAX_BACKUP_BYTES = 12_000_000;
  */
 const KINDS = {
   text: ['site', 'lastUsername', 'lastLichessUsername', 'preset', 'engine', 'customAgainst', 'playColor', 'playPersona', 'variantPick', 'statsPlayer', 'mistakePlayer', 'trainMode'],
-  number: ['playLevel', 'personaCounted'],
+  number: ['playLevel', 'personaCounted', 'pathSeen'],
   flag: ['hideChat', 'exploreReplies', 'friendAutoFlip', 'playByLevel', 'playAnyone'],
   list: ['mistakes', 'gamesLookedAt', 'gameStats', 'ownLines', 'endgamesDone'],
   object: ['boardPrefs', 'puzzles', 'drillCards', 'puzzleRush', 'personaWins', 'daily', 'trainSession', 'playGame', 'variantGame', 'friendGame', 'customFriendGame', 'customSetup', 'onlinePick', 'friendNames'],

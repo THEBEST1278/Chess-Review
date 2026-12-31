@@ -184,6 +184,7 @@ picks among the moves that don't give up more than its limit. Wins are kept in t
 
 They form a ladder (`src/lib/ladder.ts`): beating one unlocks the next, and beating all eight unlocks a stronger "II" version
 of each. "Play anyone, in any order" turns the locks off.
+The ladder is drawn as a road (`src/lib/path.ts`, `src/ui/LadderPath.tsx`) that your pawn climbs, becoming a queen at the end.
 
 ## Daily goal
 

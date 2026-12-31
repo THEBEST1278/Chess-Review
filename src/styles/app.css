@@ -3195,6 +3195,249 @@ main {
   color: var(--accent-2);
   font-size: 14px;
 }
+.persona-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+/* The same people along a road, which a pawn climbs. */
+.ladder {
+  position: relative;
+  align-content: start;
+}
+.ladder .persona {
+  transition: transform 0.12s var(--ease), border-color 0.3s, background 0.3s;
+}
+.is-breaking .persona {
+  border-color: transparent;
+  background: transparent;
+}
+.ladder.is-path {
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 380 / 398;
+}
+.road {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 380 / 398;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.road svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.road rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: fill 0.35s;
+}
+.road .light rect {
+  fill: #434a55;
+}
+.road .dark rect {
+  fill: #262b33;
+}
+.road .light.walked rect {
+  fill: #f4d58c;
+}
+.road .dark.walked rect {
+  fill: #b9853a;
+}
+.road-front {
+  z-index: 3;
+}
+.road-pawn {
+  position: absolute;
+  width: 12.5%;
+  filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.55));
+}
+.road-pawn.crowned {
+  width: 17%;
+  filter: drop-shadow(0 0 12px rgba(255, 207, 74, 0.75));
+}
+.is-path .persona,
+.road-end {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  padding: 4px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+}
+.is-path span.persona,
+span.road-end {
+  cursor: default;
+}
+.is-path .persona-face {
+  width: 52px !important;
+  height: 52px !important;
+}
+.is-path .persona.on {
+  box-shadow: 0 0 0 2.5px var(--accent);
+}
+.is-path .persona-tag,
+.road-end strong {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  width: max-content;
+  max-width: 84px;
+  padding: 3px 8px 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface-2);
+  transform: translateX(-50%);
+}
+.is-path .persona-tag {
+  gap: 1px;
+}
+.is-path .persona strong,
+.road-end strong {
+  font-size: 12px;
+  line-height: 1.15;
+}
+.is-path .persona-stars {
+  font-size: 8.5px;
+}
+.is-path .persona-won,
+.is-path .persona-lock {
+  top: -5px;
+  right: -5px;
+}
+.is-path .locked .persona-tag {
+  color: var(--text-3);
+}
+.road-crown {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 2px dashed var(--line-2);
+  border-radius: 50%;
+  color: var(--text-3);
+}
+.road-crown svg {
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
+}
+.road-end {
+  border-radius: 50%;
+}
+.road-end strong {
+  color: var(--text-3);
+}
+.is-top .road-end {
+  cursor: pointer;
+}
+.is-top .road-crown {
+  border: 2px solid #ffcf4a;
+  background: radial-gradient(circle, rgba(255, 207, 74, 0.35), rgba(255, 207, 74, 0.08));
+}
+.is-top .road-crown svg {
+  opacity: 0;
+}
+.is-top .road-end strong {
+  border-color: rgba(255, 207, 74, 0.6);
+  color: #ffcf4a;
+}
+@media (max-width: 370px) {
+  .ladder.is-path {
+    width: calc(100% + 28px);
+    margin: 0 -14px;
+  }
+  .is-path .persona-tag,
+  .road-end strong {
+    max-width: 78px;
+    padding: 2px 5px 3px;
+  }
+  .is-path .persona strong,
+  .road-end strong {
+    font-size: 10.5px;
+  }
+  .is-path .persona-stars {
+    display: none;
+  }
+}
+.play-status .ladder {
+  align-self: center;
+  margin: 6px auto 4px;
+  max-width: 360px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-path .is-next::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 20px;
+    box-shadow: 0 0 0 3px var(--accent);
+    animation: next-ring 1.9s ease-out infinite;
+  }
+  .road-pawn.crowned {
+    animation: crowned 0.9s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  .is-breaking .road rect {
+    animation: tile-away 0.6s ease-in var(--wait) both;
+  }
+  .is-building .road rect {
+    animation: tile-away 0.6s ease-in var(--wait) both reverse;
+  }
+  .is-breaking .road-pawn {
+    animation: pawn-away 0.45s ease-in both;
+  }
+  .is-building .road-pawn {
+    animation: pawn-away 0.45s ease-in 0.45s both reverse;
+  }
+  .is-building .road-end {
+    animation: rise 0.4s var(--ease) 0.5s backwards;
+  }
+}
+@keyframes next-ring {
+  from {
+    opacity: 0.9;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes crowned {
+  from {
+    opacity: 0.2;
+    scale: 0.3;
+    rotate: -200deg;
+  }
+}
+@keyframes tile-away {
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(0.2);
+  }
+}
+@keyframes pawn-away {
+  to {
+    opacity: 0;
+    translate: 0 -46px;
+    rotate: 35deg;
+  }
+}
 .persona-info {
   display: flex;
   flex-direction: column;

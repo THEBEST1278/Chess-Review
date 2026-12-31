@@ -141,7 +141,7 @@ export function Dashboard({ list, hub, onTab, onTrain, onOpenGame, onApp, appLab
             {saved ? 'Continue' : `Play ${rival!.name}`}
           </button>
           <button type="button" class="btn rival-other" onClick={() => play('stockfish')}>
-            {saved ? 'New game' : 'All opponents'}
+            {saved ? 'New game' : load('playAnyone', false) ? 'All opponents' : 'See the path'}
           </button>
         </div>
         <div class="rival-row" role="img" aria-label={`${beaten} of ${round.length} ${rival?.of ? 'rematches won' : 'characters beaten'}`}>
