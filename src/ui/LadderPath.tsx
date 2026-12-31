@@ -159,7 +159,7 @@ export function LadderPath({ round, trophies, anyone = false, onPick, selected, 
       {people.map((p, i) => {
         const won = trophies[p.id];
         const shut = !anyone && !isOpen(trophies, p);
-        const mark = won?.wins ? (won.clean ? 'beaten without take-backs' : 'beaten') : '';
+        const mark = won?.wins ? (won.clean ? 'beaten without take-backs or hints' : 'beaten') : '';
         return (
           <Stop
             key={p.id}

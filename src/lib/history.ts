@@ -14,7 +14,7 @@ export interface PastGame {
   /** On the clock; missing without one. */
   minutes?: number;
   /** Against the computer: your color, its level, and its character if it had one. */
-  bot?: { color: Color; level: number; persona?: string; tookBack?: boolean };
+  bot?: { color: Color; level: number; persona?: string; tookBack?: boolean; hinted?: boolean };
   /** Two people. */
   names?: Record<Color, string>;
 }

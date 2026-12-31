@@ -63,6 +63,8 @@ export interface BoardProps {
   meteor?: string;
   /** Snails on the board, and where each crawls next if that is about to happen. */
   snails?: { color: 'w' | 'b'; square: string; next?: string }[];
+  /** Squares to point out: the piece to look at, and where it could go. */
+  hint?: string[];
   /** Shown on top of the board. */
   overlay?: ComponentChildren;
 }
@@ -177,7 +179,7 @@ function squarePosition(square: string, orientation: 'white' | 'black') {
   return { col, row };
 }
 
-function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck = false, mate = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails, overlay }: BoardProps) {
+function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck = false, mate = false, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails, hint, overlay }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const movableRef = useRef(movable);
@@ -258,7 +260,7 @@ function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck
       movable: { color: movable?.color, dests: (movable?.dests ?? new Map()) as Map<Key, Key[]>, showDests: prefs.legalMoves },
       premovable: { enabled: premoveOn, showDests: prefs.legalMoves },
       animation: { enabled: prefs.animation !== 'off', duration: ANIMATION_MS[prefs.animation] },
-      highlight: { lastMove: prefs.highlightLastMove, check: true, custom: new Map(fog?.map((s) => [s as Key, 'fog'])) },
+      highlight: { lastMove: prefs.highlightLastMove, check: true, custom: new Map([...(fog ?? []).map((s): [Key, string] => [s as Key, 'fog']), ...(hint ?? []).map((s): [Key, string] => [s as Key, 'hint'])]) },
     });
     // Chessground works out premoves itself, but would give a frog or wildebeest a knight's.
     // Only while waiting: it would draw these on our own turn too.
@@ -272,7 +274,7 @@ function FlatBoard({ fen, orientation, lastMove, classification, arrows, inCheck
     // Our turn again: fire the queued premove (chessground drops it if it is no longer legal).
     if (!premoveOn) cg.cancelPremove();
     else if (turn === movable?.color) cg.playPremove();
-  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn, fog?.join()]);
+  }, [fen, orientation, inCheck, lastMove?.[0], lastMove?.[1], shownArrows.map((a) => a.from + a.to + a.classification).join(), destsKey, !!pending, prefs, premoveOn, fog?.join(), hint?.join()]);
 
   const choosePromotion = (piece: string | null) => {
     const p = pending;
@@ -376,6 +378,7 @@ function useConfirm(props: BoardProps): BoardProps {
     fen: previewFen(fen, asking),
     lastMove: [from, to],
     inCheck: false,
+    hint: undefined,
     movable: { ...movable, color: undefined, dests: new Map() },
     overlay: (
       <ConfirmMove

@@ -3682,3 +3682,57 @@ span.road-end {
   justify-content: center;
   font-size: 19px;
 }
+
+/* ---------- hints ---------- */
+
+.play-status {
+  position: relative;
+}
+.play-hint {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+}
+.play-tip {
+  color: var(--accent-2);
+  font-weight: 600;
+}
+
+/* ---------- a game as a GIF ---------- */
+
+.gif-dialog {
+  width: min(440px, 100%);
+}
+.gif-body {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
+.gif-preview {
+  display: grid;
+  place-items: center;
+  width: min(100%, calc((100svh - 260px) * 0.847));
+  aspect-ratio: 576 / 680;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #14171c;
+}
+.gif-preview img {
+  display: block;
+  width: 100%;
+}
+.gif-making {
+  display: grid;
+  gap: 12px;
+  width: 60%;
+  text-align: center;
+  color: var(--text-2);
+}
+.gif-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}

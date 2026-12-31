@@ -15,7 +15,7 @@ export function isOpen(won: Trophies, p: Persona): boolean {
 /** The one to beat to open this one. */
 export const keyTo = (p: Persona): Persona | undefined => PERSONAS[PERSONAS.indexOf(p) - 1];
 
-/** Who comes next: up the ladder, then the rematches, then whoever was only beaten with take-backs. */
+/** Who comes next: up the ladder, then the rematches, then whoever was only beaten with help. */
 export function nextRival(won: Trophies): Persona {
   const all = [...PERSONAS, ...REMATCHES];
   return all.find((p) => !isBeaten(won, p)) ?? all.find((p) => !won[p.id].clean) ?? all[all.length - 1];

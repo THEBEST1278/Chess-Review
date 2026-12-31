@@ -40,7 +40,7 @@ function PastCard({ game: g, onOpen }: { game: PastGame; onOpen: () => void }) {
           {fullMoves(g)} move{fullMoves(g) === 1 ? '' : 's'}
         </span>
         {!!g.minutes && <span>{g.minutes} min</span>}
-        {bot?.tookBack && <span>with take-backs</span>}
+        {(bot?.tookBack || bot?.hinted) && <span>with {[bot.tookBack && 'take-backs', bot.hinted && 'hints'].filter(Boolean).join(' and ')}</span>}
         <span>{new Date(g.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
       </span>
     </button>

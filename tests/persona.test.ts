@@ -80,7 +80,7 @@ describe('what they say', () => {
 });
 
 describe('wins', () => {
-  it('counts them, and remembers one without take-backs', () => {
+  it('counts them, and remembers one without help', () => {
     let t = addWin({}, 'pip', true);
     expect(t.pip).toEqual({ wins: 1, clean: false });
     t = addWin(t, 'pip', false);

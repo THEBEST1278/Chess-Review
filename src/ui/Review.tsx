@@ -15,6 +15,7 @@ import { Badge } from './Badge';
 import { materialOf } from '../lib/captured';
 import { Captured } from './Captured';
 import { CopyGame } from './CopyGame';
+import { ShareGif } from './ShareGif';
 import { Board, type Arrow } from './Board';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
@@ -165,6 +166,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
     };
   }, [game]);
 
+  const gifGame = useMemo(() => game && { startFen: game.startFen, plies: game.plies, names: { w: source.white.name, b: source.black.name }, score: /^(1|0|½)/.test(resultText(game).score) ? resultText(game).score : '' }, [game]);
   const { evals, status, prioritize } = useAnalysis(game, source.id, depth, flavor);
 
   const report = useMemo<GameReport | null>(
@@ -365,6 +367,7 @@ export function Review({ source, preset, onPreset, flavors, flavor, onFlavor, on
                 {siteOfUrl(source.url)?.name ?? 'Original'} ↗
               </a>
             )}
+            {last > 0 && <ShareGif class="btn-ghost" game={gifGame!} verdicts={report.complete ? report.moves : undefined} you={source.userColor} orientation={orientation} />}
             <CopyGame class="btn-ghost" pgn={() => source.pgn} />
             {mistakes > 0 && (
               <button class="btn" onClick={() => onPractice(source.id)}>

@@ -191,6 +191,15 @@ The ladder is drawn as a road (`src/lib/path.ts`, `src/ui/LadderPath.tsx`) that 
 Normal games against Stockfish, the characters or a friend can have 3, 5 or 10 minutes a side (`src/lib/clock.ts`). The first
 move is free, the clock stops while the game is off screen, and each character spends time at its own pace.
 
+## Hints and GIFs
+
+In a normal game against Stockfish or a character, Hint points out a piece, then its move. A win with a hint gets the green ✓, like
+one with a take-back.
+
+Share GIF (after a game, or in a review) draws the game in your flat board's look and encodes it in the browser
+(`src/ui/drawGif.ts`, `src/lib/gif.ts`); nothing is uploaded. It shows the best moment (`src/lib/clip.ts`: a brilliant or great move
+once the review is done, else the ending) or the whole game.
+
 ## Past games
 
 Normal games against Stockfish, the characters or a friend are kept in this browser (`src/lib/history.ts`), the latest 500, and

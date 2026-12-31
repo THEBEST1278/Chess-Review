@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { personaById } from '../config/personas';
-import { BOT_MIN_THINK_MS, botLevel } from '../config/play';
+import { BOT_MIN_THINK_MS, botLevel, HINT } from '../config/play';
 import { getInteractiveEngine } from '../engine/interactive';
 import { variantEngine, type EngineFlavor } from '../engine/pool';
 import { fogGuesses, VARIANT_MAX_THINK_MS } from '../config/variants';
@@ -11,20 +11,21 @@ import { isBeaten, isOpen, nextRival, rematchesOpen } from '../lib/ladder';
 import { addWin, moodOf, pickPersonaMove, situation, type Trophies } from '../lib/persona';
 import { foggedSan, foggedView, guessPosition, vote } from '../lib/fog';
 import { appendUserMove, describeResult, resignation, type PlayResult } from '../lib/play';
-import type { Ply } from '../lib/pgn';
+import { uciToSan, type Ply } from '../lib/pgn';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import { searchWithSnails, snailPlan } from '../lib/snail';
-import { disguise, parseFen, squareName, toFen } from '../lib/variantRules';
+import { disguise, parseFen, squareIndex, squareName, toFen } from '../lib/variantRules';
 import { Captured } from './Captured';
 import { foggedMaterial, materialOf } from '../lib/captured';
-import { BangNews, boardFen, booms, ReplayControls, revealed, RouletteCount, snailState, START, useLanding, useReplay, viewGame, withLuck } from './variantView';
+import { BangNews, boardFen, booms, PIECE_NAMES, ReplayControls, revealed, RouletteCount, snailState, START, useLanding, useReplay, viewGame, withLuck } from './variantView';
 import { useAwake } from './awake';
 import { Board } from './Board';
 import { ClockFace, useGameClock } from './clock';
 import { CopyGame } from './CopyGame';
 import { countGame } from './daily';
 import { playedSource } from './gameSource';
+import { ShareGif } from './ShareGif';
 import { MoveList } from './MoveList';
 import { LadderPath } from './LadderPath';
 import { PersonaFace } from './PersonaFace';
@@ -42,6 +43,8 @@ export interface SavedGame {
   persona?: string;
   /** You took a move back at some point. */
   tookBack?: boolean;
+  /** Got a hint at least once. */
+  hinted?: boolean;
   startedAt: number;
   clock?: GameClock;
   /** Whose time ran out. */
@@ -94,6 +97,11 @@ function secretQueenNews(last: Ply | undefined, you: Color, startFen: string | n
   return news;
 }
 
+const pieceOn = (fen: string, square: string): string => {
+  const piece = parseFen(fen, { knight: 'n' }).board[squareIndex(square)];
+  return piece ? PIECE_NAMES[piece.type] : 'piece';
+};
+
 /** Is this saved game still going? False if it is over, never started, or corrupt. */
 export function isUnfinished(g: SavedGame | null): g is SavedGame {
   try {
@@ -120,6 +128,9 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
   const [climbed, setClimbed] = useState(false);
   const [orientation, setOrientation] = useState<'white' | 'black'>(initial.color === 'w' ? 'white' : 'black');
   const [tookBack, setTookBack] = useState(!!initial.tookBack);
+  const [hinted, setHinted] = useState(!!initial.hinted);
+  /** For the position after `at` moves; first only the piece, then its move. */
+  const [hint, setHint] = useState<{ at: string[]; uci: string | null; shown: boolean } | null>(null);
   const level = botLevel(initial.level);
   const persona = initial.variant ? undefined : personaById(initial.persona);
   const bot = persona?.name ?? 'Stockfish';
@@ -148,16 +159,16 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
 
   // The first move is free.
   const running = result || !moves.length ? null : turn;
-  const keep = () => save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned, tookBack, clock: clock.current, timeout: flagged } satisfies SavedGame);
+  const keep = () => save(variant ? SAVED_VARIANT_KEY : SAVED_GAME_KEY, { ...initial, moves, resigned, tookBack, hinted, clock: clock.current, timeout: flagged } satisfies SavedGame);
   const clock = useGameClock(initial.clock, { running, audible: (c) => c === you, onFlag: setFlagged, onSave: keep });
-  useEffect(keep, [moves, resigned, tookBack, flagged]);
+  useEffect(keep, [moves, resigned, tookBack, hinted, flagged]);
 
   // Beaten: once for each game.
   useEffect(() => {
     if (!persona || result?.winner !== you || load(COUNTED_KEY, 0) === initial.startedAt) return;
     save(COUNTED_KEY, initial.startedAt);
     const before = loadTrophies();
-    const after = addWin(before, persona.id, tookBack);
+    const after = addWin(before, persona.id, tookBack || hinted);
     save(TROPHIES_KEY, after);
     const next = nextRival(after);
     if (!isBeaten(before, persona)) {
@@ -254,6 +265,25 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
     resetReplay();
   };
 
+  const tip = !result && hint?.at === moves ? hint : null;
+  const askHint = async () => {
+    if (tip?.uci) return setHint({ ...tip, shown: true });
+    setHint({ at: moves, uci: null, shown: false });
+    try {
+      const res = await getInteractiveEngine(engine).search({ startFen: START, moves, depth: HINT.depth, multiPv: 1, maxMs: HINT.maxMs });
+      const uci = res?.lines[0]?.pv[0] ?? null; // null when you moved in the meantime
+      setHint((h) => (h?.at === moves ? (uci ? { ...h, uci } : null) : h));
+    } catch (e) {
+      setHint(null);
+      setError(`No hint this time: ${(e as Error).message}`);
+    }
+  };
+  // It only counts as help once you have seen it.
+  useEffect(() => {
+    if (tip?.uci) setHinted(true);
+  }, [!!tip?.uci]);
+  const tipPiece = tip?.uci && pieceOn(fen, tip.uci.slice(0, 2));
+
   const source = () => playedSource({ moves, result, startedAt: initial.startedAt, color: you, level: initial.level, persona: persona?.id });
   const review = () => onReview(source());
 
@@ -338,6 +368,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
             mate={!landed && !!shown && shown.san.endsWith('#')}
             plyKey={canReplay ? at : moves.length}
             promotions={variant && (variant.promotions ?? ['q', variant.knight, 'r', 'b'])}
+            hint={tip?.uci ? (tip.shown ? [tip.uci.slice(0, 2), tip.uci.slice(2, 4)] : [tip.uci.slice(0, 2)]) : undefined}
             snails={snailInfo?.onBoard}
             booms={landed ? undefined : booms(variantGame, shown, variant)}
             meteor={meteor}
@@ -381,7 +412,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
               <span class="muted">
                 {describeResult(result, you, bot)} · {result.result.replace('1/2-1/2', '½–½')}
               </span>
-              {persona && outcome === 'win' && <strong class="persona-beaten">✓ {bot} beaten{tookBack ? '. Now try it without take-backs for a gold ✓' : ' without a single take-back!'}</strong>}
+              {persona && outcome === 'win' && <strong class="persona-beaten">✓ {bot} beaten{tookBack || hinted ? '. Now try it without take-backs or hints for a gold ✓' : ' all on your own!'}</strong>}
               {news && <strong class="persona-news">{news}</strong>}
               {climbed && persona && <LadderPath round={persona.of ? 'rematch' : 'first'} trophies={loadTrophies()} />}
               <div class="play-actions">
@@ -406,6 +437,9 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
                     {variant.fog ? 'Replay without fog' : 'Replay'}
                   </button>
                 )}
+                {!variant && plies.length > 0 && (
+                  <ShareGif orientation={orientation} you={you} game={{ startFen: START, plies, names: { w: you === 'w' ? 'You' : bot, b: you === 'b' ? 'You' : bot }, score: result.result.replace('1/2-1/2', '½–½').replace('-', '–') }} />
+                )}
                 <button class="btn" onClick={onRematch}>
                   Rematch
                 </button>
@@ -418,9 +452,18 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
           ) : (
             <>
               <span class="play-result">{thinking ? `${bot} is thinking…` : turn === you ? 'Your move' : 'Waiting…'}</span>
-              <span class="muted">
-                {variant && `${variant.name} · `}You play {you === 'w' ? 'White' : 'Black'} · {persona ? persona.title : `Level ${level.level} (${level.name})`}
-              </span>
+              {!variant && (
+                <button type="button" class="btn btn-sm play-hint" onClick={askHint} disabled={!yourTurn || (!!tip && (!tip.uci || tip.shown))}>
+                  {!tip || tip.shown ? 'Hint' : tip.uci ? 'Show the move' : 'Looking…'}
+                </button>
+              )}
+              {tip?.uci ? (
+                <span class="play-tip">{tip.shown ? <>Play <strong>{uciToSan(fen, tip.uci)}</strong>.</> : `Look at your ${tipPiece} on ${tip.uci.slice(0, 2)}.`}</span>
+              ) : (
+                <span class="muted">
+                  {variant && `${variant.name} · `}You play {you === 'w' ? 'White' : 'Black'} · {persona ? persona.title : `Level ${level.level} (${level.name})`}
+                </span>
+              )}
               {snailInfo && <span class="muted">🐌 {snailInfo.clock}</span>}
               {error && <p class="error">{error}</p>}
             </>

@@ -123,9 +123,9 @@ export function moodOf(plies: { color: 'w' | 'b'; san: string; captured?: string
   return null;
 }
 
-/** Which personas you have beaten; `clean` without ever taking a move back. */
+/** Which personas you have beaten; `clean` without a take-back or a hint. */
 export type Trophies = Record<string, { wins: number; clean: boolean }>;
-export function addWin(t: Trophies, id: string, tookBack: boolean): Trophies {
+export function addWin(t: Trophies, id: string, helped: boolean): Trophies {
   const had = t[id];
-  return { ...t, [id]: { wins: (had?.wins ?? 0) + 1, clean: !!had?.clean || !tookBack } };
+  return { ...t, [id]: { wins: (had?.wins ?? 0) + 1, clean: !!had?.clean || !helped } };
 }

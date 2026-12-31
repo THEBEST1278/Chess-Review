@@ -12,6 +12,7 @@ import { friendSource } from './gameSource';
 import { ClockFace, useGameClock } from './clock';
 import { countGame } from './daily';
 import { openBoardSettings } from './BoardSettings';
+import { ShareGif } from './ShareGif';
 import { MoveList } from './MoveList';
 import type { GameSource } from './Review';
 import { isTyping } from './theme';
@@ -195,6 +196,7 @@ export function Friend({ initial, onReview, onNewGame, onRematch }: Props) {
                     Review this game
                   </button>
                 )}
+                {!variant && plies.length > 0 && <ShareGif orientation={orientation} game={{ startFen: START, plies, names, score: result.result.replace('1/2-1/2', '½–½').replace('-', '–') }} />}
                 <button class="btn" onClick={onRematch}>
                   Rematch
                 </button>

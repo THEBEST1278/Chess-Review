@@ -128,7 +128,7 @@ export function PlaySetup({ saved, disabled, characters, onStart, onResume }: Pr
           <span>{persona.blurb}</span>
           <span class="muted">How to beat {persona.name}: {persona.tip}</span>
         </div>
-        {beaten > 0 && <p class="muted persona-key">✓ beaten · gold ✓ beaten without take-backs</p>}
+        {beaten > 0 && <p class="muted persona-key">✓ beaten · gold ✓ beaten without take-backs or hints</p>}
         <label class="switch">
           <input
             type="checkbox"

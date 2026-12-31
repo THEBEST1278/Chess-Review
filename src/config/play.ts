@@ -33,6 +33,9 @@ export const BOT_LEVELS: BotLevel[] = [
   { level: 8, name: 'Maximum', blurb: 'Full-strength Stockfish.', depth: 18, multiPv: 1, temperature: 0, randomMove: 0 },
 ];
 
+/** How hard Stockfish looks for a hint. */
+export const HINT = { depth: 14, maxMs: 1500 };
+
 /** Minimum time the bot appears to think, so instant replies don't feel jarring. */
 export const BOT_MIN_THINK_MS = 450;
 

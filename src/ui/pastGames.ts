@@ -15,7 +15,7 @@ function fromPlay(g: SavedGame): PastGame {
     moves: g.moves.join(' '),
     result: playResult(g, view),
     minutes: g.clock?.minutes,
-    bot: { color: g.color, level: g.level, persona: g.persona, tookBack: g.tookBack || undefined },
+    bot: { color: g.color, level: g.level, persona: g.persona, tookBack: g.tookBack || undefined, hinted: g.hinted || undefined },
   };
 }
 

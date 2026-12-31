@@ -13,7 +13,7 @@ import { BoardScene, type Mark, type Piece3D } from './scene';
 const METEOR_FALL_MS = 700;
 
 export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void }) {
-  const { fen, orientation, lastMove, classification, arrows, inCheck, mate, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails, overlay } = props;
+  const { fen, orientation, lastMove, classification, arrows, inCheck, mate, plyKey, movable, promotions = PROMOTIONS, fog, booms, meteor, snails, hint, overlay } = props;
   const prefs = useBoardPrefs();
   const el = useRef<HTMLDivElement>(null);
   const badge = useRef<HTMLDivElement>(null);
@@ -106,7 +106,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
 
   // Every render: the scene itself works out what changed, and redrawing is cheap.
   const sceneKey = [
-    prefs.skin3d, fen, orientation, lastMove?.join(), classification, inCheck, mate, plyKey, selected, premove?.join(), pending?.to, dests.join(), inFog, light, dark, prefs.coordinates, prefs.highlightLastMove, prefs.animation,
+    prefs.skin3d, fen, orientation, lastMove?.join(), classification, inCheck, mate, plyKey, selected, premove?.join(), hint?.join(), pending?.to, dests.join(), inFog, light, dark, prefs.coordinates, prefs.highlightLastMove, prefs.animation,
     shownArrows.map((a) => a.from + a.to + a.classification).join(), snails?.map((s) => s.color + s.square + s.next).join(),
   ].join('|');
   useEffect(() => {
@@ -122,6 +122,7 @@ export function Board3D({ onFail, ...props }: BoardProps & { onFail: () => void 
     if (prefs.highlightLastMove) for (const square of lastMove ?? []) marks.push({ square, color: tint, opacity: classification ? (prefs.skin3d === 'classic' ? 0.55 : prefs.skin3d === 'atomic' ? 0.85 : 0.7) : 0.5 });
     if (inCheck) for (const [square, p] of pieces) if (p.role === 'king' && p.color === turn) marks.push({ square, color: '#e51e1e', opacity: 0.75 });
     if (selected) marks.push({ square: selected, color: '#e2a52e', opacity: 0.7 });
+    for (const square of hint ?? []) marks.push({ square, color: '#f0b429', opacity: 0.8 });
     for (const square of premove ?? []) marks.push({ square, color: '#466edc', opacity: 0.65 });
     scene.current?.update({
       pieces: shown,
