@@ -2,6 +2,7 @@ import { useRef, useState } from 'preact/hooks';
 import { playableWithFriend, VARIANTS, variantById } from '../config/variants';
 import { newClock } from '../lib/clock';
 import { CUSTOM_ID, type CustomSetup } from '../lib/custom';
+import type { SiteGame } from '../lib/games';
 import { load, save } from '../lib/storage';
 import type { Color } from '../lib/types';
 import type { FriendGame } from './Friend';
@@ -37,6 +38,8 @@ export interface PlayHubProps {
   savedVariantFriendGame: FriendGame | null;
   onResumeVariantFriend: () => void;
   onOpenOnline: (id: string) => void;
+  /** Look back at a game played on Lichess. */
+  onReviewOnline: (g: SiteGame, username: string) => void;
 }
 
 /** Pick a variant (when there is more than one), read its rules, and play it. */
@@ -125,7 +128,7 @@ export function PlayHub(props: PlayHubProps) {
       </div>
       {props.mode === 'stockfish' && <PlaySetup characters saved={props.savedGame} onStart={props.onPlay} onResume={props.onResume} />}
       {props.mode === 'friend' && <FriendSetup timed saved={props.savedFriendGame} onStart={(white, black, autoFlip, minutes) => props.onPlayFriend(white, black, autoFlip, { clock: newClock(minutes) })} onResume={props.onResumeFriend} />}
-      {props.mode === 'online' && <OnlineLobby onOpen={props.onOpenOnline} />}
+      {props.mode === 'online' && <OnlineLobby onOpen={props.onOpenOnline} onReview={props.onReviewOnline} />}
       {props.mode === 'variants' && <Variants {...props} />}
     </>
   );

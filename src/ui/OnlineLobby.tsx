@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { SiteGame } from '../lib/games';
 import { gameUrl } from '../lib/lichess';
 import { finishLogin, isLoginReturn, lichessUser, logout, startLogin, type LichessUser } from '../lib/lichessAuth';
 import { getJson, keepStream, post, sendChallenge, stream } from '../lib/lichessPlay';
 import { accountRatings, EMPTY_LOBBY, FRIEND_CLOCKS, onLobbyMessage, PAIRING_CLOCKS, speedOf, type Clock, type Lobby, type Rating, type Speed } from '../lib/online';
 import { SITES } from '../lib/sites';
 import { load, save } from '../lib/storage';
+import { RatingCard } from './RatingCard';
 
 interface Props {
   onOpen: (gameId: string) => void;
+  onReview: (g: SiteGame, username: string) => void;
 }
 
 const ICONS = {
@@ -31,7 +34,7 @@ const PERKS: [keyof typeof ICONS, string, string][] = [
 ];
 
 /** Play people on Lichess: log in, find an opponent, challenge a friend, answer challenges. */
-export function OnlineLobby({ onOpen }: Props) {
+export function OnlineLobby({ onOpen, onReview }: Props) {
   const [user, setUser] = useState<LichessUser | null>(lichessUser);
   const [busy, setBusy] = useState(isLoginReturn);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +56,7 @@ export function OnlineLobby({ onOpen }: Props) {
       <LoggedIn
         user={user}
         onOpen={onOpen}
+        onReview={onReview}
         onLogout={(why) => {
           if (!why) logout();
           setError(why ?? null);
@@ -176,7 +180,7 @@ function Waited() {
   );
 }
 
-function LoggedIn({ user, onOpen, onLogout }: { user: LichessUser; onOpen: (id: string) => void; onLogout: (why?: string) => void }) {
+function LoggedIn({ user, onOpen, onReview, onLogout }: { user: LichessUser; onOpen: (id: string) => void; onReview: Props['onReview']; onLogout: (why?: string) => void }) {
   const [lobby, setLobby] = useState<Lobby>(EMPTY_LOBBY);
   const [connected, setConnected] = useState(false);
   const [pick, setPick] = useState(savedPick);
@@ -320,199 +324,202 @@ function LoggedIn({ user, onOpen, onLogout }: { user: LichessUser; onOpen: (id: 
   const summary = `${clock[0]}+${clock[1]} · ${normal ? SPEED_NAMES[speed] : 'Atomic'} · ${rated ? 'Rated' : 'Casual'}`;
 
   return (
-    <form
-      class="play-setup online"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (waiting) return;
-        if (anyone) findOpponent();
-        else challengeFriend();
-      }}
-    >
-      <div class="online-card">
-        <div class="online-user">
-          <span class="online-face" aria-hidden="true">
-            {user.name[0]?.toUpperCase()}
-          </span>
-          <span class="online-name">
-            <strong>{user.name}</strong>
-            <span class="muted">
-              <span class={`online-dot ${connected ? 'up' : ''}`} aria-hidden="true" />
-              {connected ? 'Online on Lichess' : 'Connecting…'}
+    <>
+      <form
+        class="play-setup online"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (waiting) return;
+          if (anyone) findOpponent();
+          else challengeFriend();
+        }}
+      >
+        <div class="online-card">
+          <div class="online-user">
+            <span class="online-face" aria-hidden="true">
+              {user.name[0]?.toUpperCase()}
             </span>
-          </span>
-          <button type="button" class="btn btn-sm btn-ghost" onClick={() => onLogout()}>
-            Log out
-          </button>
-        </div>
-        {ratings !== null && <Ratings ratings={ratings} active={normal ? speed : null} />}
-      </div>
-
-      {lobby.games.map((g) => (
-        <div class="resume" key={g.id}>
-          <span>
-            Game in progress vs <strong>{g.opponent}</strong>
-          </span>
-          {g.playable ? (
-            <button type="button" class="btn btn-primary" onClick={() => enter(g.id)}>
-              Return
-            </button>
-          ) : (
-            <a class="btn" href={gameUrl(g.id)} target="_blank" rel="noopener noreferrer">
-              On Lichess ↗
-            </a>
-          )}
-        </div>
-      ))}
-
-      {lobby.challenges.map((c) => (
-        <div class="resume challenge" key={c.id}>
-          <span>
-            <strong>{c.from.name}</strong>
-            {c.from.rating ? ` (${c.from.rating})` : ''} challenges you
-            <span class="muted">
-              {c.variantName === 'Standard' ? 'Normal chess' : c.variantName} · {c.time} · {c.rated ? 'rated' : 'casual'}
-              {c.color && ` · you play ${c.color === 'w' ? 'White' : 'Black'}`}
-              {!c.playable && ' · can’t be played in Ply'}
-            </span>
-          </span>
-          <span class="challenge-actions">
-            {c.playable && (
-              <button type="button" class="btn btn-primary" onClick={() => answer(c.id, true)}>
-                Accept
-              </button>
-            )}
-            <button type="button" class="btn" onClick={() => answer(c.id, false)}>
-              Decline
-            </button>
-          </span>
-        </div>
-      ))}
-
-      {waiting ? (
-        <div class="online-waiting" role="status">
-          <span class="online-radar" aria-hidden="true">
-            <Icon name="pawn" />
-          </span>
-          <strong>{waiting}</strong>
-          <span class="online-summary">{summary}</span>
-          <Waited />
-          <span class="muted">{anyone ? 'This can take a minute. Keep this page open.' : 'They can accept in Ply, on lichess.org or in the Lichess app.'}</span>
-          <button type="button" class="btn" onClick={cancel}>
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <>
-          <div class="online-who" role="radiogroup" aria-label="Opponent">
-            {(
-              [
-                ['anyone', 'globe', 'Anyone', 'Someone near your level'],
-                ['friend', 'friend', 'A friend', 'Invite them by username'],
-              ] as const
-            ).map(([opponent, icon, title, text]) => (
-              <button
-                key={opponent}
-                type="button"
-                role="radio"
-                aria-checked={pick.opponent === opponent}
-                class={pick.opponent === opponent ? 'on' : ''}
-                onClick={() => {
-                  setError(null);
-                  change({ opponent });
-                }}
-              >
-                <Icon name={icon} />
-                <strong>{title}</strong>
-                <span>{text}</span>
-              </button>
-            ))}
-          </div>
-          {!anyone && (
-            <label class="friend-name online-friend">
-              <span class="search-at" aria-hidden="true">
-                @
+            <span class="online-name">
+              <strong>{user.name}</strong>
+              <span class="muted">
+                <span class={`online-dot ${connected ? 'up' : ''}`} aria-hidden="true" />
+                {connected ? 'Online on Lichess' : 'Connecting…'}
               </span>
-              <input
-                ref={friendInput}
-                value={pick.name}
-                maxLength={30}
-                placeholder="Friend’s Lichess username"
-                aria-label="Friend’s Lichess username"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck={false}
-                onInput={(e) => {
-                  setError(null);
-                  change({ name: (e.target as HTMLInputElement).value });
-                }}
-              />
-            </label>
-          )}
-          <div class="setup-row">
-            <span class="setup-label">Time · minutes + seconds per move</span>
-            <div class="online-clocks" role="radiogroup" aria-label="Clock">
-              {clocks.map((c) => (
-                <button key={String(c)} type="button" role="radio" aria-checked={String(c) === String(clock)} class={String(c) === String(clock) ? 'on' : ''} onClick={() => change(anyone ? { pairing: c } : { friendly: c })}>
-                  <strong>
-                    {c[0]}+{c[1]}
-                  </strong>
-                  <span>{SPEED_NAMES[speedOf(c)]}</span>
+            </span>
+            <button type="button" class="btn btn-sm btn-ghost" onClick={() => onLogout()}>
+              Log out
+            </button>
+          </div>
+          {ratings !== null && <Ratings ratings={ratings} active={normal ? speed : null} />}
+        </div>
+
+        {lobby.games.map((g) => (
+          <div class="resume" key={g.id}>
+            <span>
+              Game in progress vs <strong>{g.opponent}</strong>
+            </span>
+            {g.playable ? (
+              <button type="button" class="btn btn-primary" onClick={() => enter(g.id)}>
+                Return
+              </button>
+            ) : (
+              <a class="btn" href={gameUrl(g.id)} target="_blank" rel="noopener noreferrer">
+                On Lichess ↗
+              </a>
+            )}
+          </div>
+        ))}
+
+        {lobby.challenges.map((c) => (
+          <div class="resume challenge" key={c.id}>
+            <span>
+              <strong>{c.from.name}</strong>
+              {c.from.rating ? ` (${c.from.rating})` : ''} challenges you
+              <span class="muted">
+                {c.variantName === 'Standard' ? 'Normal chess' : c.variantName} · {c.time} · {c.rated ? 'rated' : 'casual'}
+                {c.color && ` · you play ${c.color === 'w' ? 'White' : 'Black'}`}
+                {!c.playable && ' · can’t be played in Ply'}
+              </span>
+            </span>
+            <span class="challenge-actions">
+              {c.playable && (
+                <button type="button" class="btn btn-primary" onClick={() => answer(c.id, true)}>
+                  Accept
+                </button>
+              )}
+              <button type="button" class="btn" onClick={() => answer(c.id, false)}>
+                Decline
+              </button>
+            </span>
+          </div>
+        ))}
+
+        {waiting ? (
+          <div class="online-waiting" role="status">
+            <span class="online-radar" aria-hidden="true">
+              <Icon name="pawn" />
+            </span>
+            <strong>{waiting}</strong>
+            <span class="online-summary">{summary}</span>
+            <Waited />
+            <span class="muted">{anyone ? 'This can take a minute. Keep this page open.' : 'They can accept in Ply, on lichess.org or in the Lichess app.'}</span>
+            <button type="button" class="btn" onClick={cancel}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <>
+            <div class="online-who" role="radiogroup" aria-label="Opponent">
+              {(
+                [
+                  ['anyone', 'globe', 'Anyone', 'Someone near your level'],
+                  ['friend', 'friend', 'A friend', 'Invite them by username'],
+                ] as const
+              ).map(([opponent, icon, title, text]) => (
+                <button
+                  key={opponent}
+                  type="button"
+                  role="radio"
+                  aria-checked={pick.opponent === opponent}
+                  class={pick.opponent === opponent ? 'on' : ''}
+                  onClick={() => {
+                    setError(null);
+                    change({ opponent });
+                  }}
+                >
+                  <Icon name={icon} />
+                  <strong>{title}</strong>
+                  <span>{text}</span>
                 </button>
               ))}
             </div>
-          </div>
-          {!anyone && (
-            <>
-              <div class="setup-row">
-                <span class="setup-label">Play as</span>
-                <Segment
-                  label="Your color"
-                  value={pick.color}
-                  options={[
-                    ['white', 'White'],
-                    ['random', 'Random'],
-                    ['black', 'Black'],
-                  ]}
-                  onPick={(color) => change({ color })}
+            {!anyone && (
+              <label class="friend-name online-friend">
+                <span class="search-at" aria-hidden="true">
+                  @
+                </span>
+                <input
+                  ref={friendInput}
+                  value={pick.name}
+                  maxLength={30}
+                  placeholder="Friend’s Lichess username"
+                  aria-label="Friend’s Lichess username"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck={false}
+                  onInput={(e) => {
+                    setError(null);
+                    change({ name: (e.target as HTMLInputElement).value });
+                  }}
                 />
+              </label>
+            )}
+            <div class="setup-row">
+              <span class="setup-label">Time · minutes + seconds per move</span>
+              <div class="online-clocks" role="radiogroup" aria-label="Clock">
+                {clocks.map((c) => (
+                  <button key={String(c)} type="button" role="radio" aria-checked={String(c) === String(clock)} class={String(c) === String(clock) ? 'on' : ''} onClick={() => change(anyone ? { pairing: c } : { friendly: c })}>
+                    <strong>
+                      {c[0]}+{c[1]}
+                    </strong>
+                    <span>{SPEED_NAMES[speedOf(c)]}</span>
+                  </button>
+                ))}
               </div>
-              <div class="setup-row">
-                <span class="setup-label">Rules</span>
-                <Segment
-                  label="Rules"
-                  value={pick.variant}
-                  options={[
-                    ['standard', 'Normal'],
-                    ['atomic', 'Atomic'],
-                  ]}
-                  onPick={(variant) => change({ variant })}
-                />
-              </div>
-            </>
-          )}
-          {normal && (
-            <label class="switch online-rated">
-              <Icon name="trophy" />
-              <span>
-                <strong>{rated ? 'Rated game' : 'Casual game'}</strong>
-                <span class="muted">{rated ? `Counts for your ${SPEED_NAMES[speed]} rating` : 'Your rating stays the same'}</span>
-              </span>
-              <input type="checkbox" checked={pick.rated} aria-label="Rated game" onChange={(e) => change({ rated: (e.target as HTMLInputElement).checked })} />
-              <span class="switch-track" aria-hidden="true" />
-            </label>
-          )}
-          <button class="btn btn-primary btn-lg online-go" type="submit">
-            <span>{anyone ? 'Find an opponent' : 'Send challenge'}</span>
-            <small>{summary}</small>
-          </button>
-        </>
-      )}
-      {error && (
-        <p class="error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
+            </div>
+            {!anyone && (
+              <>
+                <div class="setup-row">
+                  <span class="setup-label">Play as</span>
+                  <Segment
+                    label="Your color"
+                    value={pick.color}
+                    options={[
+                      ['white', 'White'],
+                      ['random', 'Random'],
+                      ['black', 'Black'],
+                    ]}
+                    onPick={(color) => change({ color })}
+                  />
+                </div>
+                <div class="setup-row">
+                  <span class="setup-label">Rules</span>
+                  <Segment
+                    label="Rules"
+                    value={pick.variant}
+                    options={[
+                      ['standard', 'Normal'],
+                      ['atomic', 'Atomic'],
+                    ]}
+                    onPick={(variant) => change({ variant })}
+                  />
+                </div>
+              </>
+            )}
+            {normal && (
+              <label class="switch online-rated">
+                <Icon name="trophy" />
+                <span>
+                  <strong>{rated ? 'Rated game' : 'Casual game'}</strong>
+                  <span class="muted">{rated ? `Counts for your ${SPEED_NAMES[speed]} rating` : 'Your rating stays the same'}</span>
+                </span>
+                <input type="checkbox" checked={pick.rated} aria-label="Rated game" onChange={(e) => change({ rated: (e.target as HTMLInputElement).checked })} />
+                <span class="switch-track" aria-hidden="true" />
+              </label>
+            )}
+            <button class="btn btn-primary btn-lg online-go" type="submit">
+              <span>{anyone ? 'Find an opponent' : 'Send challenge'}</span>
+              <small>{summary}</small>
+            </button>
+          </>
+        )}
+        {error && (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+      {!waiting && ratings !== undefined && <RatingCard user={user} now={ratings ?? {}} speed={normal ? speed : 'rapid'} onReview={onReview} />}
+    </>
   );
 }

@@ -8,13 +8,15 @@ import { newProgress } from '../../lib/puzzles';
 import { load, save } from '../../lib/storage';
 import type { Color } from '../../lib/types';
 import { CARDS_KEY, loadCards, loadEndgames, loadOwnLines, OWN_LINES_KEY, PROGRESS_KEY, savedProgress, loadRush } from './progress';
+import { FamousHub } from './FamousHub';
 import { MistakeHub } from './MistakeHub';
 import type { TrainSession } from './Train';
 
-type Mode = 'puzzles' | 'mistakes' | 'openings' | 'endgames';
+type Mode = 'puzzles' | 'mistakes' | 'famous' | 'openings' | 'endgames';
 const MODES: [Mode, string][] = [
   ['puzzles', 'Puzzles'],
   ['mistakes', 'My games'],
+  ['famous', 'Famous games'],
   ['openings', 'Openings'],
   ['endgames', 'Endgames'],
 ];
@@ -28,7 +30,7 @@ export function TrainHub({ flavor, onStart }: { flavor: EngineFlavor; onStart: S
   });
   return (
     <>
-      <div class="seg seg-lg play-modes" role="radiogroup" aria-label="What to practice">
+      <div class="seg seg-lg play-modes train-modes" role="radiogroup" aria-label="What to practice">
         {MODES.map(([m, label]) => (
           <button
             key={m}
@@ -45,7 +47,7 @@ export function TrainHub({ flavor, onStart }: { flavor: EngineFlavor; onStart: S
           </button>
         ))}
       </div>
-      {mode === 'puzzles' ? <PuzzleHub onStart={onStart} /> : mode === 'mistakes' ? <MistakeHub flavor={flavor} onStart={onStart} /> : mode === 'openings' ? <OpeningHub onStart={onStart} /> : <EndgameHub onStart={onStart} />}
+      {mode === 'puzzles' ? <PuzzleHub onStart={onStart} /> : mode === 'mistakes' ? <MistakeHub flavor={flavor} onStart={onStart} /> : mode === 'famous' ? <FamousHub onStart={onStart} /> : mode === 'openings' ? <OpeningHub onStart={onStart} /> : <EndgameHub onStart={onStart} />}
     </>
   );
 }

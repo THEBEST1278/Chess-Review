@@ -6,11 +6,11 @@ import { play } from '../sounds';
 import { isTyping } from '../theme';
 
 /** What is going on, right above the board where it is seen on phones too. */
-export function TrainBar({ color, title, note, tone }: { color: Color; title: ComponentChildren; note?: ComponentChildren; tone?: 'good' | 'bad' }) {
+export function TrainBar({ color, title, note, tone, quiet }: { color: Color; title: ComponentChildren; note?: ComponentChildren; tone?: 'good' | 'bad'; quiet?: boolean }) {
   // Heard as well; one mistake sounds once, even when its answer is shown next.
   const last = useRef(tone);
   useEffect(() => {
-    if (tone && (tone === 'good' || last.current !== 'bad')) play(tone, 120);
+    if (tone && !quiet && (tone === 'good' || last.current !== 'bad')) play(tone, 120);
     last.current = tone;
   }, [tone, title]);
   return (

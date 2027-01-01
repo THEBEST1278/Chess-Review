@@ -7,6 +7,7 @@
  * Lichess sends about 25 games a second and asks for one request at a time.
  */
 import { normalizeUsername, SiteError, type GameSide, type SiteGame, type TimeClass } from './games';
+import { readHistory, type History } from './ratings';
 import type { Color } from './types';
 
 export const LICHESS = 'https://lichess.org';
@@ -28,11 +29,12 @@ const TIME_CLASS: Record<string, TimeClass> = {
 type Json = Record<string, unknown>;
 
 function parseSide(x: unknown, result: string): GameSide {
-  const p = (x ?? {}) as { user?: { name?: unknown }; aiLevel?: unknown; rating?: unknown };
+  const p = (x ?? {}) as { user?: { name?: unknown }; aiLevel?: unknown; rating?: unknown; ratingDiff?: unknown };
   const name = p.user?.name;
   return {
     username: typeof name === 'string' ? name : typeof p.aiLevel === 'number' ? `Stockfish level ${p.aiLevel}` : 'Anonymous',
     rating: typeof p.rating === 'number' ? p.rating : 0,
+    ...(typeof p.ratingDiff === 'number' && { ratingDiff: p.ratingDiff }),
     result,
   };
 }
@@ -139,3 +141,13 @@ export const fetchRatingChange = async (id: string, signal: AbortSignal): Promis
   ratingChange(await getText(`/game/export/${encodeURIComponent(id)}?moves=false&clocks=false&evals=false&opening=false`, 'application/json', 'Lichess does not know this game.', signal));
 
 export const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
+
+const RECENT_GAMES = 8;
+/** The last rated games of a player, with what each did to the rating. */
+export async function fetchRecentRated(username: string, signal: AbortSignal): Promise<SiteGame[]> {
+  const query = new URLSearchParams({ max: String(RECENT_GAMES), rated: 'true', perfType: 'bullet,blitz,rapid,classical', pgnInJson: 'true', clocks: 'true' });
+  return parseLichessPage(await getText(`/api/games/user/${encodeURIComponent(username)}?${query}`, 'application/x-ndjson', 'Lichess does not know this player.', signal)).games;
+}
+
+export const fetchRatingHistory = async (username: string, signal: AbortSignal): Promise<History> =>
+  readHistory(await getText(`/api/user/${encodeURIComponent(username)}/rating-history`, 'application/json', 'Lichess does not know this player.', signal));

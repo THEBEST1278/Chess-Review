@@ -4049,3 +4049,213 @@ span.road-end {
 .player-rating .rating-diff {
   margin-left: 6px;
 }
+
+/* ---------- famous games: guess the move ---------- */
+
+.famous-list {
+  display: grid;
+  gap: 10px;
+}
+.famous-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.famous-card:active {
+  background: var(--surface-2);
+}
+@media (hover: hover) {
+  .famous-card:hover {
+    background: var(--surface-2);
+    border-color: var(--accent);
+  }
+}
+.famous-year {
+  flex: none;
+  min-width: 56px;
+  padding: 9px 0;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(226, 181, 90, 0.24), rgba(226, 181, 90, 0.07));
+  color: var(--accent-2);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.famous-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13.5px;
+}
+.famous-text strong {
+  font-size: 16px;
+}
+.famous-text .piece-dot {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.famous-best {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(226, 181, 90, 0.16);
+  color: var(--accent-2);
+  font-size: 13px;
+  font-weight: 800;
+}
+.guess-note {
+  margin: 0;
+  font-size: 14.5px;
+}
+.guess-score {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--accent-2);
+}
+.guess-key {
+  font-size: 12.5px;
+}
+.rush-marks.guess-marks span:not([class^='guess-']) {
+  background: var(--surface-3);
+}
+.guess-marks .guess-same,
+.guess-marks .guess-better {
+  background: rgba(226, 181, 90, 0.2);
+  color: var(--accent-2);
+}
+.guess-marks .guess-equal {
+  background: rgba(69, 181, 77, 0.18);
+  color: #7fd685;
+}
+.guess-marks .guess-good {
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.guess-marks .guess-miss {
+  background: rgba(232, 69, 60, 0.16);
+  color: #f2857e;
+}
+@media (max-width: 520px) {
+  .train-modes {
+    flex-wrap: wrap;
+  }
+  .train-modes button {
+    flex: 1 1 30%;
+  }
+}
+
+/* ---------- rating graph ---------- */
+
+.rating-note {
+  text-align: center;
+}
+.rating-card {
+  margin-top: 14px;
+}
+.rating-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rating-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  color: var(--text-2);
+}
+.rating-now > strong {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.rating-chart {
+  touch-action: pan-y;
+}
+.rating-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.rating-area {
+  fill: rgba(226, 181, 90, 0.1);
+}
+.rating-dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.rating-ranges {
+  justify-self: center;
+}
+.rating-games {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rating-games li + li {
+  border-top: 1px solid var(--line);
+}
+.rating-games button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 2px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.rating-result {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 800;
+}
+.rating-result.is-win {
+  background: rgba(69, 181, 77, 0.18);
+  color: #7fd685;
+}
+.rating-result.is-loss {
+  background: rgba(232, 69, 60, 0.16);
+  color: #f2857e;
+}
+.rating-rival {
+  flex: 1;
+  min-width: 0;
+}
+.rating-rival > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rating-rival .muted {
+  font-size: 13px;
+  font-weight: 500;
+}

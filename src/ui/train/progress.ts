@@ -4,6 +4,7 @@ import { newProgress, readProgress, type PuzzleProgress } from '../../lib/puzzle
 import { mergeGame, readMistakes, type Mistake } from '../../lib/mistakes';
 import { readRush, type RushRecord } from '../../lib/rush';
 import { addStat, readStats, type GameStat } from '../../lib/stats';
+import { readBest, readRun, type GuessRun } from '../../lib/guess';
 import { load, save } from '../../lib/storage';
 
 /** Training progress, kept in this browser only. */
@@ -54,3 +55,16 @@ const STATS_KEY = 'gameStats';
 export const loadStats = (): GameStat[] => readStats(load(STATS_KEY, null));
 export const saveStat = (stat: GameStat) => save(STATS_KEY, addStat(loadStats(), stat));
 export const forgetStats = (player: string) => save(STATS_KEY, loadStats().filter((s) => s.player !== player));
+
+const GUESS_RUN_KEY = 'guessRun';
+const GUESS_BEST_KEY = 'guessBest';
+/** The famous game you are in the middle of. */
+export const loadGuessRun = (): GuessRun | null => readRun(load(GUESS_RUN_KEY, null));
+export const saveGuessRun = (run: GuessRun | null) => save(GUESS_RUN_KEY, run);
+export const loadGuessBest = (): Record<string, number> => readBest(load(GUESS_BEST_KEY, null));
+/** Returns the best score there was before. */
+export function saveGuessBest(id: string, percent: number): number | undefined {
+  const all = loadGuessBest();
+  if (percent > (all[id] ?? -1)) save(GUESS_BEST_KEY, { ...all, [id]: percent });
+  return all[id];
+}

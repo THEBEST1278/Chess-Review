@@ -178,6 +178,16 @@ After a rated game, both rating changes come from the finished game (`/game/expo
 Engine help during a live game is cheating, so Stockfish games and reviews are locked in every
 Ply tab until it ends (`src/ui/liveGame.ts`).
 
+The rating card on that screen uses `/api/user/{user}/rating-history` and the last rated games (`src/lib/ratings.ts`,
+`src/ui/RatingCard.tsx`). Nothing of it is stored.
+
+## Guess the move
+
+Train → Famous games: play the winner's side of a classic, move by move. The games and their notes are in
+`src/config/famousGames.ts` (moves checked against the PGN Mentor collection). Stockfish rated every sensible move
+beforehand (`node scripts/build-guess.mjs` writes `data/guess/ratings.json`), so no engine runs while you play.
+A guess scores 3 for the same move or one that is as good, 1 for another good move (`GUESS` in the same config).
+
 ## Opponents with a personality
 
 Play → Stockfish has eight characters besides the plain levels (`src/config/personas.ts`). Stockfish rates the moves;

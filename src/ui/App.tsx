@@ -349,7 +349,16 @@ export function App() {
             }}
             onReview={(g) => reviewPlayed(sourceFromSite(g, lichessUser()?.name ?? ''))} onExit={back} />
         ) : train ? (
-          <Train session={train} flavor={flavor} onSession={startTrain} onExit={back} />
+          <Train
+            session={train}
+            flavor={flavor}
+            onSession={startTrain}
+            onReview={(s) => {
+              setTrain(null);
+              reviewPlayed(s);
+            }}
+            onExit={back}
+          />
         ) : source ? (
           <Review
             key={source.id}
@@ -435,6 +444,7 @@ export function App() {
                 if (g) startFriend(g);
               },
               onOpenOnline: openOnline,
+              onReviewOnline: (g, username) => open(sourceFromSite(g, username)),
               savedFriendGame: (tab === 'home' || (tab === 'play' && playMode === 'friend')) ? unfinishedFriendGame() : null,
               onPlayFriend: (white, black, autoFlip, rules) => startFriend({ white, black, autoFlip, ...rules, moves: [], ended: null, startedAt: Date.now() }),
               onResumeFriend: () => {

@@ -1,6 +1,8 @@
 /** What the game lists need from any chess site, and the helpers that work on it. */
 
 export interface GameSide {
+  /** What the game did to the rating, where the site tells. */
+  ratingDiff?: number;
   username: string;
   rating: number;
   result: string;
