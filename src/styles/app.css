@@ -4259,3 +4259,173 @@ span.road-end {
   font-size: 13px;
   font-weight: 500;
 }
+
+/* ---------- badges ---------- */
+
+.badge-button {
+  position: relative;
+}
+.badge-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  border: 2px solid var(--bg);
+}
+.badge-dialog {
+  width: min(660px, 100%);
+}
+@media (max-width: 760px) {
+  /* Still a popup on a phone, with the app showing around it. */
+  .settings.badge-dialog {
+    place-self: center;
+    width: calc(100% - 28px);
+    height: auto;
+    max-height: min(640px, calc(100svh - 72px));
+    border-radius: 18px;
+  }
+}
+.badge-count {
+  margin-left: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-2);
+}
+.badge-wall {
+  min-height: 0;
+  padding: 4px 18px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.badge-wall h3 {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 6px;
+}
+.badge-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.badge-tile.won {
+  color: var(--text);
+}
+.badge-tile.on {
+  border-color: var(--gold);
+  background: var(--surface-2);
+}
+.badge-new {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 800;
+}
+.medal {
+  flex: none;
+  width: 62px;
+}
+.medal svg {
+  display: block;
+  width: 100%;
+}
+.medal-edge {
+  fill: var(--surface-3);
+}
+.medal-face {
+  fill: var(--surface-2);
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.medal-icon path {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.medal text {
+  fill: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.medal.won {
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+.medal.won .medal-edge {
+  fill: #c08f35;
+}
+.medal.won .medal-face {
+  fill: var(--accent-2);
+  stroke: #fbe3ab;
+}
+.medal.won .medal-icon path {
+  stroke: #4a3308;
+}
+.medal.won text {
+  fill: #4a3308;
+}
+.badge-detail {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 108px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.badge-detail > div {
+  flex: 1;
+  min-width: 0;
+}
+.badge-detail p {
+  margin: 2px 0 6px;
+  color: var(--text-2);
+}
+.badge-earned {
+  color: var(--accent-2);
+  font-weight: 700;
+}
+.badge-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.badge-progress .status-bar {
+  flex: 1;
+  max-width: 220px;
+}
+.badge-progress .status-fill {
+  display: block;
+}

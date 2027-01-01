@@ -188,6 +188,11 @@ Train → Famous games: play the winner's side of a classic, move by move. The g
 beforehand (`node scripts/build-guess.mjs` writes `data/guess/ratings.json`), so no engine runs while you play.
 A guess scores 3 for the same move or one that is as good, 1 for another good move (`GUESS` in the same config).
 
+## Badges
+
+The trophy button at the top opens them; nothing pops up by itself, a new one only puts a dot on the button. They are
+listed in `src/config/badges.ts` and worked out from saved progress (`src/lib/badges.ts`). Once earned, a badge stays.
+
 ## Opponents with a personality
 
 Play → Stockfish has eight characters besides the plain levels (`src/config/personas.ts`). Stockfish rates the moves;

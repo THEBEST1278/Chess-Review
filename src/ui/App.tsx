@@ -10,6 +10,7 @@ import { variantById } from '../config/variants';
 import { SITES, siteOfUrl, type SiteId } from '../lib/sites';
 import { load, save } from '../lib/storage';
 import { AppPanel, Credits, justRestored } from './AppPanel';
+import { BadgeButton } from './Badges';
 import { BoardSettings, OPEN_SETTINGS_EVENT, SettingsButton } from './BoardSettings';
 import { useInstall } from './install';
 import { Friend, isVariantGame, saveFriendGame, unfinishedFriendGame, type FriendGame } from './Friend';
@@ -314,6 +315,7 @@ export function App() {
         </button>
         <div class="topbar-right">
           <span class="topbar-note">Runs locally · Stockfish 19</span>
+          <BadgeButton screen={`${tab} ${atHome} ${online ?? ''} ${source?.id ?? ''} ${play?.startedAt ?? ''}`} />
           <MuteButton />
           <SettingsButton class="btn-ghost" />
         </div>

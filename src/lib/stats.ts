@@ -23,6 +23,8 @@ export interface GameStat {
   /** "Sicilian Defense", without the variation. */
   opening: string | null;
   accuracy: number;
+  /** Your brilliant moves, if there were any. */
+  brilliants?: number;
   phases: Record<Phase, PhaseCount>;
 }
 
@@ -54,7 +56,8 @@ export function statOf(game: ParsedGame, report: GameReport, opening: string | u
     p.moves++;
     if (SLIPS.has(m.classification)) p.slips++;
   });
-  return { ...info, result: RESULTS[game.headers.Result ?? '']?.[info.color] ?? null, opening: opening?.split(':')[0].trim() || null, accuracy, phases };
+  const brilliants = game.plies.filter((ply, i) => ply.color === info.color && report.moves[i]?.classification === 'brilliant').length;
+  return { ...info, ...(brilliants && { brilliants }), result: RESULTS[game.headers.Result ?? '']?.[info.color] ?? null, opening: opening?.split(':')[0].trim() || null, accuracy, phases };
 }
 
 /** The day in a PGN's headers, if there is one. */

@@ -6,6 +6,7 @@ import { variantEngine, type EngineFlavor } from '../engine/pool';
 import { fogGuesses, VARIANT_MAX_THINK_MS } from '../config/variants';
 import { variantOf, type CustomSetup } from '../lib/custom';
 import { searchMs, thinkMs, timeoutResult, type GameClock } from '../lib/clock';
+import { variantFeat } from '../lib/badges';
 import { pickBotMove } from '../lib/botpick';
 import { isBeaten, isOpen, nextRival, rematchesOpen } from '../lib/ladder';
 import { addWin, moodOf, pickPersonaMove, situation, type Trophies } from '../lib/persona';
@@ -24,6 +25,7 @@ import { Board } from './Board';
 import { ClockFace, useGameClock } from './clock';
 import { CopyGame } from './CopyGame';
 import { countGame } from './daily';
+import { addFeat } from './feats';
 import { playedSource } from './gameSource';
 import { ShareGif } from './ShareGif';
 import { MoveList } from './MoveList';
@@ -178,6 +180,7 @@ export function Play({ initial, flavor, onReview, onNewGame, onNext, onRematch }
   }, [!!result]);
   useEffect(() => {
     if (result) countGame(`p${initial.startedAt}`, moves.length, !resigned && !flagged);
+    if (variant && result?.winner === you) addFeat(variantFeat(variant.id));
   }, [!!result]);
 
   // Stockfish's turn.

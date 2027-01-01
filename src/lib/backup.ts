@@ -22,8 +22,8 @@ const KINDS = {
   text: ['site', 'lastUsername', 'lastLichessUsername', 'preset', 'engine', 'customAgainst', 'playColor', 'playPersona', 'variantPick', 'statsPlayer', 'gamesFrom', 'mistakePlayer', 'trainMode'],
   number: ['playLevel', 'personaCounted', 'pathSeen', 'clockMinutes'],
   flag: ['hideChat', 'exploreReplies', 'friendAutoFlip', 'playByLevel', 'playAnyone'],
-  list: ['mistakes', 'gamesLookedAt', 'gameStats', 'plyGames', 'ownLines', 'endgamesDone'],
-  object: ['boardPrefs', 'puzzles', 'drillCards', 'puzzleRush', 'personaWins', 'daily', 'guessRun', 'guessBest', 'trainSession', 'playGame', 'variantGame', 'friendGame', 'customFriendGame', 'customSetup', 'onlinePick', 'friendNames'],
+  list: ['mistakes', 'gamesLookedAt', 'gameStats', 'plyGames', 'ownLines', 'endgamesDone', 'feats'],
+  object: ['boardPrefs', 'puzzles', 'drillCards', 'puzzleRush', 'personaWins', 'daily', 'guessRun', 'guessBest', 'badges', 'trainSession', 'playGame', 'variantGame', 'friendGame', 'customFriendGame', 'customSetup', 'onlinePick', 'friendNames'],
 } as const;
 type Kind = keyof typeof KINDS;
 const KIND_OF = new Map<string, Kind>((Object.keys(KINDS) as Kind[]).flatMap((k) => KINDS[k].map((key): [string, Kind] => [key, k])));

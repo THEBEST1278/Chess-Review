@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { variantById } from '../config/variants';
+import { ONLINE_WIN } from '../lib/badges';
 import { materialOf } from '../lib/captured';
 import type { SiteGame } from '../lib/games';
 import { fetchLichessGame, fetchRatingChange, gameUrl, signed } from '../lib/lichess';
@@ -11,6 +12,7 @@ import { toFen } from '../lib/variantRules';
 import { useAwake } from './awake';
 import { Board } from './Board';
 import { countGame } from './daily';
+import { addFeat } from './feats';
 import { openBoardSettings } from './BoardSettings';
 import { Captured } from './Captured';
 import { clearLive, markLive } from './liveGame';
@@ -172,6 +174,7 @@ function LiveGame({ game, heard, connected, onReview, onExit, onRematch }: Omit<
   const result = onlineResult(game, you);
   useEffect(() => {
     if (result && !result.aborted) countGame(`o${game.id}`, state.moves.length, state.status === 'mate' || state.status === 'variantEnd');
+    if (result?.winner === you) addFeat(ONLINE_WIN);
   }, [!!result]);
   useAwake(!result, moves.length);
   const counts = !!result && !result.aborted && game.rated;

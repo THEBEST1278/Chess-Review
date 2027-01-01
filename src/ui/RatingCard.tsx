@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { ONLINE_WIN } from '../lib/badges';
 import { formatTimeControl, outcomeFor, playerColor, type SiteGame } from '../lib/games';
 import { fetchRatingHistory, fetchRecentRated, signed } from '../lib/lichess';
 import type { LichessUser } from '../lib/lichessAuth';
 import type { Rating, Speed } from '../lib/online';
 import { DAY_MS, inRange, rangesFor, ratingTicks, SPEEDS, type History, type Point, type Range } from '../lib/ratings';
+import { addFeat } from './feats';
 
 const NAMES: Record<Speed, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical' };
 const RANGES: Record<Range, [button: string, text: string]> = { month: ['Month', 'in 30 days'], year: ['Year', 'in a year'], all: ['All', 'since you started'] };
@@ -36,7 +38,9 @@ export function RatingCard({ user, now, speed, onReview }: Props) {
     (async () => {
       try {
         setHistory(await fetchRatingHistory(user.id, ctl.signal));
-        setGames(await fetchRecentRated(user.id, ctl.signal));
+        const recent = await fetchRecentRated(user.id, ctl.signal);
+        setGames(recent);
+        if (recent.some((g) => { const you = playerColor(g, user.id); return !!you && outcomeFor(g, you) === 'win'; })) addFeat(ONLINE_WIN);
         setState('ready');
       } catch {
         if (!ctl.signal.aborted) setState('failed');
