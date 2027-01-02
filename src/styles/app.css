@@ -28,6 +28,8 @@
 
 * {
   box-sizing: border-box;
+  /* No zooming in on a double tap; scrolling and pinching still work. */
+  touch-action: manipulation;
 }
 
 html,
